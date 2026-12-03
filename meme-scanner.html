@@ -73,7 +73,7 @@
       </select>
     </label>
     <label>成本窗口
-      <select id="costWin"><option value="1">1 日</option><option value="5">5 日</option><option value="7">7 日</option><option value="30">30 日</option><option value="60" selected>60 日</option><option value="90">90 日</option></select>
+      <select id="costWin"><option value="auto">自动·事件</option><option value="1">1 日</option><option value="5">5 日</option><option value="7">7 日</option><option value="30">30 日</option><option value="60" selected>60 日</option><option value="90">90 日</option></select>
     </label>
     <label>成本位置
       <select id="costFilter">
@@ -194,7 +194,7 @@
       <h2>⚠️ 妖币玩法铁律（务必读）</h2>
       <div class="note">
         目标价按"作妖前科"给：目标 = 现价 × (1 + 历史最大单日涨幅)，止损 = <b>横盘区下沿与庄家成本区下沿取更保守者</b>（−1%）。<br>
-        <b>庄家成本</b> = 窗口内成交量分布筹码峰 ×0.65 + 区间 VWAP ×0.35；悬停成本列可见成本区与筹码集中度，并附 1/5/7/30/60/90 日六档成本对比。<b>成本窗口</b>：1/5/7 日 = 短线资金成本——现价贴近 = 短线回踩到位，上方 = 动量延续。回测提示：贴近短线成本无稳定超额收益，短窗口仅作短线位置参考。<br>
+        <b>庄家成本</b> = 窗口内成交量分布筹码峰 ×0.65 + 区间 VWAP ×0.35；悬停成本列可见成本区与筹码集中度，并附 1/5/7/30/60/90 日六档成本对比。<b>成本窗口</b>：1/5/7 日 = 短线资金成本——现价贴近 = 短线回踩到位，上方 = 动量延续。回测提示：贴近短线成本无稳定超额收益，短窗口仅作短线位置参考。<b>v54 事件自适应成本窗口</b>：选「自动·事件」时，检测到事件日（单日涨跌≥8% 或 量≥3×7日均量）自动把成本窗收缩到「事件起点以来」——暴跌日老筹码峰被高位套牢盘污染，贴成本/挂单/止损全失真；事件窗锚定暴跌中真实换手成本，事件平息自动恢复，非事件日等同 60 日窗口。<b>深套庄家检测</b>：事件期庄家30日成本仍在现价上方≥15% = 急跌套牢而非出货，自救拉盘弹性大（+6分「庄家深套·自救弹性」）。<br>
         <b>① 妖币庄家会反向砸盘，评分高≠必涨：派发风险≥15 只能看不能碰，≥25 直接放弃</b>；② 只用亏得起的钱，单笔 ≤ 账户 2%；③ 首仓分批，跌破止损立即走、不补仓；④ 上所即巅峰的新币没有前科数据，分数天然偏低属正常；⑤ <b>仅供学习，不构成投资建议</b>。
       </div>
     </div>
@@ -370,13 +370,42 @@ function analyze(c, kl, oi) {
 
   /* 庄家成本 (±12)：筹码峰 + VWAP。妖币只看现价离成本多远 —— 庄家还没拉才有拉升空间。
      v38 窗口可选 1/5/7 日（短线）或 30/60/90 日——短窗口阈值按短线尺度自动收缩 */
-  const costWin = +($("costWin") ? $("costWin").value : 60);
+  /* v54 事件自适应成本窗口：选「自动·事件」时，检测事件日（单日|涨跌|≥8% 或 量≥3×7日均量，
+     复用v47阈值）——暴跌日老筹码峰被高位套牢盘污染，贴成本/挂单/止损全失真；自动把成本窗
+     收缩到"事件起点以来"，锚定暴跌中真实换手的成交密集区；事件平息后自动恢复。
+     庄家30日成本仍在现价上方≥15% = 急跌套牢而非出货 → 深套自救加分 */
+  let evInfo = null;
+  {
+    const kn = kl.length;
+    if (kn >= 12) {
+      const vA7 = kl.slice(-8, -1).reduce((a, k) => a + (k.v || 0), 0) / 7;
+      for (let back = 0; back < 5; back++) {
+        const i = kn - 1 - back;
+        if (i < 8) break;
+        const dChg = (kl[i].c / kl[i - 1].c - 1) * 100;
+        if (dChg <= -8 || (vA7 > 0 && (kl[i].v || 0) >= vA7 * 3 && dChg < -2)) {
+          const preC = kl[i - 1].c, since = back + 1, drift = (price / preC - 1) * 100;
+          if (since <= 10 && Math.abs(drift) >= 5) {
+            const evVP = AGG.volumeProfile(kl, { n: since, bins: 24 });
+            const mVP = AGG.volumeProfile(kl, { n: 30, bins: 24 });
+            if (evVP && mVP) evInfo = { since, dayChg: dChg, drift, evCost: evVP.cost, evCostDev: (price / evVP.cost - 1) * 100, mCostDev: (price / mVP.cost - 1) * 100 };
+          }
+          break;
+        }
+      }
+    }
+  }
+  const winSel = $("costWin") ? $("costWin").value : "60";
+  const autoEv = winSel === "auto";
+  const costWin = autoEv ? (evInfo ? evInfo.since : 60) : +winSel;
   const vp = AGG.volumeProfile(kl, { n: costWin, bins: 24 });
   const multi = [1, 5, 7, 30, 60, 90].map(w => { const v = AGG.volumeProfile(kl, { n: w, bins: 24 }); return v ? +v.cost.toPrecision(6) : null; }).filter(v => v != null);
   const cost = vp ? vp.cost : null;
   const costDev = vp && vp.cost > 0 ? (price / vp.cost - 1) * 100 : null;
   if (costDev != null) {
-    const cb = costWin <= 7
+    const cb = autoEv && evInfo
+      ? { lo: -5, hi: 8, ab: 15, mid: 30, bl: -10, tag: "事件" }
+      : costWin <= 7
       ? { lo: -4, hi: costWin === 1 ? 6 : costWin === 5 ? 10 : 12, ab: costWin === 1 ? 12 : costWin === 5 ? 18 : 20, mid: costWin === 1 ? 30 : costWin === 5 ? 40 : 45, bl: costWin === 1 ? -8 : costWin === 5 ? -10 : -12, tag: "短线" }
       : { lo: -5, hi: 10, ab: 20, mid: 50, bl: -15, tag: "" };
     if (costDev >= cb.lo && costDev <= cb.hi) { s += Math.round(12 * dw); why.push(`贴近${cb.tag}成本${costDev >= 0 ? "+" : ""}${costDev.toFixed(1)}%`); }
@@ -386,6 +415,7 @@ function analyze(c, kl, oi) {
     else if (costDev < cb.lo && costDev >= cb.bl) { s += Math.round(4 * dw); why.push("略低于成本"); }
     else if (costDev < cb.bl) { s -= 8; why.push("深度跌破成本⚠"); }
   }
+  if (evInfo && evInfo.mCostDev <= -15) { s += 6; why.push(`庄家深套${(-evInfo.mCostDev).toFixed(0)}%·急跌套牢非出货·自救弹性`); }
 
   /* ===== 阶梯爬升（缓涨吸筹）：妖币爆发前常有几次缓慢拉涨——近5日≥3阳、5日累计涨5~60%、
      回调不破前低、放量日为阳线。此前该形态只有"放量价未动"间接沾边，缺直接因子 ===== */
@@ -647,7 +677,7 @@ function analyze(c, kl, oi) {
   return { base: c.base, price, chg, volRatio, flatDays, histMax, demonCnt, pinRate,
     ctl: c.nEx >= 2 ? Math.max(c.topShare, c.t2Share) : null, topEx: c.topEx, fund: c.fund,
     cost, costDev, costLow: vp ? vp.vaLow : null, costHigh: vp ? vp.vaHigh : null,
-    peakShare: vp ? vp.peakShare : null, inVa: vp ? vp.inVa : false, costWin, multi,
+    peakShare: vp ? vp.peakShare : null, inVa: vp ? vp.inVa : false, costWin, multi, ev: evInfo,
     oi24, oi5, topPos, topPosChg, dir, dirCls, dirShake, vol: c.vol, nEx: c.nEx, dist, distWhy, chg30, chg5, red5, netVol,
     mscore, mwhy, strong, contScore, contWhy, squat, ddMax,
     score, why, entry, stop, tp, tp1Why, rr, launched, ignition, stopCapped,
@@ -800,6 +830,7 @@ function costCell(r) {
   const d = r.costDev;
   const tone = d >= -5 && d <= 15 ? "gold" : (d > 50 || d < -15) ? "down" : "muted";
   let tip = `${r.costWin || 60} 日筹码峰成本 · 成本区 ${fmt(r.costLow)} ~ ${fmt(r.costHigh)} · 集中度 ${(r.peakShare * 100).toFixed(0)}% · 现价${r.inVa ? "仍在成本区内" : "已离开成本区"}`;
+  if (r.ev) tip += `\n[v54事件窗] 检测到事件日(单日${r.ev.dayChg >= 0 ? "+" : ""}${r.ev.dayChg.toFixed(1)}%)→成本窗自动收缩到${r.ev.since}天·事件换手成本 ${fmt(r.ev.evCost)}(现价${r.ev.evCostDev >= 0 ? "+" : ""}${r.ev.evCostDev.toFixed(1)}%) · 庄家30日成本偏离${r.ev.mCostDev.toFixed(1)}%${r.ev.mCostDev <= -15 ? "·深套→自救弹性+" : ""} · 离事件前收盘${r.ev.drift >= 0 ? "+" : ""}${r.ev.drift.toFixed(1)}%`;
   if (r.multi) tip += " · 1/5/7/30/60/90日成本 " + r.multi.map(v => fmt(v)).join(" / ");
   return `<td class="${tone}" title="${tip}" style="cursor:help;">${fmt(r.cost)}<br><span style="font-size:10.5px;">${d >= 0 ? "+" : ""}${d.toFixed(1)}%</span></td>`;
 }

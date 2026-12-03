@@ -87,7 +87,7 @@
       <select id="maxChg"><option value="3">3%</option><option value="5" selected>5%</option><option value="10">10%</option></select>
     </label>
     <label>成本窗口
-      <select id="costWin"><option value="1">1 日</option><option value="5">5 日</option><option value="7">7 日</option><option value="30">30 日</option><option value="60" selected>60 日</option><option value="90">90 日</option></select>
+      <select id="costWin"><option value="auto">自动·事件</option><option value="1">1 日</option><option value="5">5 日</option><option value="7">7 日</option><option value="30">30 日</option><option value="60" selected>60 日</option><option value="90">90 日</option></select>
     </label>
     <label>成本位置
       <select id="costFilter">
@@ -232,7 +232,7 @@
       <h2>⚠️ 规则与风险</h2>
       <div class="note">
         计划：<b>v46 猎杀感知</b>——现价贴近庄家成本(−5%~+6%) → 标「进」现价即可；否则给<b>等回踩挂单价</b>（巨量底+3% / 现价−1.5×ATR / 成本上方，取最高可用），等价格回庄家建仓区再接，不追现价。<b>止损</b> = 结构位（10日低/成本下沿/巨量底）vs <b>10日最深针尖+0.5%缓冲</b> 取更深者（抗猎杀扫损）；单笔风险&gt;15% 显示「仓位×系数」缩仓而非放宽止损。目标=30日高（过远时按2.5×ATR缩短），RR&lt;2 标放弃。<b>v47 二波观察</b>：首波爆拉后回撤25~60%+贴庄家成本±12%=黄金坑（回撤中位49%），回调第1天别急着接（急调型12~24h/深调型4~12天），启动高发北京08~20点（88%）；启动确认=单日涨≥8%+放量2倍+破5日高——确认前只挂单（🔷标签），确认后追涨分+12（🚀标签）。<b>v50 死水折扣</b>：成交额&lt;$1M 的币贴成本分减半，且 ≥60 分须有资金动作证据（OI/净量/大户/巨量/阶梯），否则封顶58——扩大扫描池后"高分暴增"主要来自尾部死水币的假信号。<b>v51 双榜共振</b>：勾选「★ 双榜共振」只显示两边都 ≥55 分的同币（妖币页 30 分钟内扫描有效），币名旁显示对方分数——两套独立模型同时认可，准确率最高。<br>
-        <b>庄家成本</b> = 窗口内成交量分布筹码峰 ×0.65 + 区间 VWAP ×0.35；悬停成本列可见成本区与筹码集中度，并附 1/5/7/30/60/90 日六档成本对比。<b>成本窗口</b>：1/5/7 日 = 短线资金成本——现价贴近 = 短线回踩到位，上方 8~15% = 动量延续。回测提示：贴近短线成本无稳定超额收益、站上方 8~15% 动量略优，短窗口仅作短线位置参考。<br>
+        <b>庄家成本</b> = 窗口内成交量分布筹码峰 ×0.65 + 区间 VWAP ×0.35；悬停成本列可见成本区与筹码集中度，并附 1/5/7/30/60/90 日六档成本对比。<b>成本窗口</b>：1/5/7 日 = 短线资金成本——现价贴近 = 短线回踩到位，上方 8~15% = 动量延续。回测提示：贴近短线成本无稳定超额收益、站上方 8~15% 动量略优，短窗口仅作短线位置参考。<b>v54 事件自适应成本窗口</b>：选「自动·事件」时，检测到事件日（单日涨跌≥8% 或 量≥3×7日均量）自动把成本窗收缩到「事件起点以来」——暴跌日老筹码峰被高位套牢盘污染，贴成本/挂单/止损全失真；事件窗锚定暴跌中真实换手成本，事件平息（现价回事件前收盘±5%内或超10天）自动恢复，非事件日等同 60 日窗口。<b>深套庄家检测</b>：事件期庄家30日成本仍在现价上方≥15% = 急跌套牢而非出货，暴跌后自救拉盘弹性大（+8分「庄家深套·自救弹性」）。<br>
         <b>高分 ≠ 买入时机</b>：评分衡量的是"吸筹信号强度"，不是"现在该买"。高分但派发风险≥15、或现价仍在触发线下方，都只能观察——等站上触发线再介入。<br>吸筹可能持续数周或失败，横盘后也可能向下变盘；小币"低位放量"也可能是出货（净量转负会标 ⚠）。<b>仅供学习，不构成投资建议</b>。
       </div>
     </div>
@@ -372,7 +372,34 @@ function analyze(c, kl, oi) {
 
   /* 庄家成本（筹码峰 + VWAP）：现价贴近成本 = 主力还没拉，安全边际最好。
      v38 窗口可选 1/5/7 日（短线）或 30/60/90 日——短窗口阈值按短线尺度自动收缩 */
-  const costWin = +($("costWin") ? $("costWin").value : 60);
+  /* v54 事件自适应成本窗口：选「自动·事件」时，检测事件日（单日|涨跌|≥8% 或 量≥3×7日均量，
+     复用v47阈值）——暴跌日老筹码峰被高位套牢盘污染，贴成本/挂单/止损全失真；自动把成本窗
+     收缩到"事件起点以来"，锚定暴跌中真实换手的成交密集区；事件平息（现价回事件前收盘±5%
+     内或事件超10天）后自动恢复。庄家30日成本仍在现价上方≥15% = 急跌套牢而非出货 → 深套自救加分 */
+  let evInfo = null;
+  {
+    const kn = kl.length;
+    if (kn >= 12) {
+      const vA7 = kl.slice(-8, -1).reduce((a, k) => a + (k.v || 0), 0) / 7;
+      for (let back = 0; back < 5; back++) {
+        const i = kn - 1 - back;
+        if (i < 8) break;
+        const dChg = (kl[i].c / kl[i - 1].c - 1) * 100;
+        if (dChg <= -8 || (vA7 > 0 && (kl[i].v || 0) >= vA7 * 3 && dChg < -2)) {
+          const preC = kl[i - 1].c, since = back + 1, drift = (c.price / preC - 1) * 100;
+          if (since <= 10 && Math.abs(drift) >= 5) {
+            const evVP = AGG.volumeProfile(kl, { n: since, bins: 24 });
+            const mVP = AGG.volumeProfile(kl, { n: 30, bins: 24 });
+            if (evVP && mVP) evInfo = { since, dayChg: dChg, drift, evCost: evVP.cost, evCostDev: (c.price / evVP.cost - 1) * 100, mCostDev: (c.price / mVP.cost - 1) * 100 };
+          }
+          break;
+        }
+      }
+    }
+  }
+  const winSel = $("costWin") ? $("costWin").value : "60";
+  const autoEv = winSel === "auto";
+  const costWin = autoEv ? (evInfo ? evInfo.since : 60) : +winSel;
   const vp = AGG.volumeProfile(kl, { n: costWin, bins: 24 });
   const multi = [1, 5, 7, 30, 60, 90].map(w => { const v = AGG.volumeProfile(kl, { n: w, bins: 24 }); return v ? +v.cost.toPrecision(6) : null; }).filter(v => v != null);
   const cost = vp ? vp.cost : null;
@@ -380,7 +407,9 @@ function analyze(c, kl, oi) {
   /* v50 死水折扣：成交额<$1M 的币没人交易，贴成本=没人动而非"主力没拉"，减半 */
   const dw = (c.vol != null && c.vol < 1e6) ? 0.5 : 1;
   if (costDev != null) {
-    const cb = costWin <= 7
+    const cb = autoEv && evInfo
+      ? { lo: -4, hi: 6, ab: 12, mid: 25, bl: -8, tag: "事件" }
+      : costWin <= 7
       ? { lo: -3, hi: costWin === 1 ? 4 : costWin === 5 ? 8 : 10, ab: costWin === 1 ? 10 : costWin === 5 ? 15 : 18, mid: costWin === 1 ? 25 : costWin === 5 ? 30 : 35, bl: costWin === 1 ? -6 : costWin === 5 ? -8 : -10, tag: "短线" }
       : { lo: -3, hi: 12, ab: 20, mid: 40, bl: -10, tag: "" };
     if (costDev >= cb.lo && costDev <= cb.hi) { s += Math.round(12 * dw); why.push(`贴近${cb.tag}成本${costDev >= 0 ? "+" : ""}${costDev.toFixed(1)}%${dw < 1 ? "(死水减半)" : ""}`); }
@@ -390,6 +419,7 @@ function analyze(c, kl, oi) {
     else if (costDev < cb.lo && costDev >= cb.bl) { s += 2; why.push("略低于成本"); }
     else if (costDev < cb.bl) { s -= 6; why.push("跌破成本⚠"); }
   }
+  if (evInfo && evInfo.mCostDev <= -15) { s += 8; why.push(`庄家深套${(-evInfo.mCostDev).toFixed(0)}%·急跌套牢非出货·自救弹性`); }
 
   /* 巨量结构支撑（高量不破 / 倍量不穿）：近30根中量≥2.2×均量的K线，取最近一根的最低价。
      阳线底="倍量不穿"（放量阳线=主动买盘确认，其底是二波起点的结构线）；
@@ -683,7 +713,7 @@ function analyze(c, kl, oi) {
   return { base: c.base, price: c.price, chg: c.chg, upside, volRatio, netVol, bwPct, vol: c.vol,
     oi24, oi5, topPos, topPosChg, dir, dirCls, dirShake, fund: c.fund, t2Share: c.t2Share, maxDev: c.maxDev, nEx: c.nEx,
     cost, costDev, costLow: vp ? vp.vaLow : null, costHigh: vp ? vp.vaHigh : null,
-    peakShare: vp ? vp.peakShare : null, inVa: vp ? vp.inVa : false, vpN: vp ? vp.n : 0, costWin, multi,
+    peakShare: vp ? vp.peakShare : null, inVa: vp ? vp.inVa : false, vpN: vp ? vp.n : 0, costWin, multi, ev: evInfo,
     hvLow, hvType, hvAgo, hvDev, hvRhythm,
     dist, distWhy, chg30, chg5, red5, mscore, mwhy, betaCorr,
     strong, contScore, contWhy, squat, ddMax,
@@ -884,6 +914,7 @@ function costCell(r) {
   const d = r.costDev;
   const tone = d >= -3 && d <= 12 ? "gold" : (d > 40 || d < -10) ? "down" : "muted";
   let tip = `${r.costWin || 60} 日筹码峰成本 · 成本区 ${fmt(r.costLow)} ~ ${fmt(r.costHigh)} · 集中度 ${(r.peakShare * 100).toFixed(0)}% · 现价${r.inVa ? "仍在成本区内" : "已离开成本区"}`;
+  if (r.ev) tip += `\n[v54事件窗] 检测到事件日(单日${r.ev.dayChg >= 0 ? "+" : ""}${r.ev.dayChg.toFixed(1)}%)→成本窗自动收缩到${r.ev.since}天·事件换手成本 ${fmt(r.ev.evCost)}(现价${r.ev.evCostDev >= 0 ? "+" : ""}${r.ev.evCostDev.toFixed(1)}%) · 庄家30日成本偏离${r.ev.mCostDev.toFixed(1)}%${r.ev.mCostDev <= -15 ? "·深套→自救弹性+" : ""} · 离事件前收盘${r.ev.drift >= 0 ? "+" : ""}${r.ev.drift.toFixed(1)}%`;
   if (r.multi) tip += " · 1/5/7/30/60/90日成本 " + r.multi.map(v => fmt(v)).join(" / ");
   return `<td class="${tone}" title="${tip}" style="cursor:help;">${fmt(r.cost)}<br><span style="font-size:10.5px;">${d >= 0 ? "+" : ""}${d.toFixed(1)}%</span></td>`;
 }
