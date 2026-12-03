@@ -60,12 +60,7 @@
     <div class="headrow">
       <div>
         <h1>🐱 小猫猫专业扫描三十年</h1>
-        <div class="sub">多维数据扫描与趋势观察 · 涨红跌绿 · 不构成投资建议 <b id="ver" style="color:#58a6ff;">v49</b></div>
-      </div>
-      <div class="userbox">
-        <span class="name" id="uname">…</span>
-        <a id="adminLink" href="/admin.html" style="display:none;">管理</a>
-        <button id="logout">退出</button>
+        <div class="sub">多维数据扫描与趋势观察 · 涨红跌绿 · 不构成投资建议 <b id="ver" style="color:#58a6ff;">v53</b></div>
       </div>
     </div>
     <nav>
@@ -83,17 +78,17 @@
     </nav>
   </header>
   <main>
-    <iframe id="t1" class="show" src="signal-dashboard.html?v=52"></iframe>
-    <iframe id="t2" src="derivatives-pump-scanner.html?v=52"></iframe>
-    <iframe id="t3" src="ambush-scanner.html?v=52"></iframe>
-    <iframe id="t4" src="smartmoney-scanner.html?v=52"></iframe>
-    <iframe id="t5" src="meme-scanner.html?v=52"></iframe>
-    <iframe id="t6" src="whale-radar.html?v=52"></iframe>
-    <iframe id="t7" src="smart-money.html?v=52"></iframe>
-    <iframe id="t8" src="breakout-scanner.html?v=52"></iframe>
-    <iframe id="t9" src="precision-scanner.html?v=52"></iframe>
-    <iframe id="t10" src="listing-unlock-radar.html?v=52"></iframe>
-    <iframe id="t11" src="burst-radar.html?v=52"></iframe>
+    <iframe id="t1" class="show" src="signal-dashboard.html?v=53"></iframe>
+    <iframe id="t2" src="derivatives-pump-scanner.html?v=53"></iframe>
+    <iframe id="t3" src="ambush-scanner.html?v=53"></iframe>
+    <iframe id="t4" src="smartmoney-scanner.html?v=53"></iframe>
+    <iframe id="t5" src="meme-scanner.html?v=53"></iframe>
+    <iframe id="t6" src="whale-radar.html?v=53"></iframe>
+    <iframe id="t7" src="smart-money.html?v=53"></iframe>
+    <iframe id="t8" src="breakout-scanner.html?v=53"></iframe>
+    <iframe id="t9" src="precision-scanner.html?v=53"></iframe>
+    <iframe id="t10" src="listing-unlock-radar.html?v=53"></iframe>
+    <iframe id="t11" src="burst-radar.html?v=53"></iframe>
   </main>
   <div id="installTip">点击浏览器菜单 →「添加到主屏幕」，即可像 App 一样使用</div>
   <script>
@@ -106,18 +101,6 @@
       b.classList.add("active");
       document.getElementById(b.dataset.t).classList.add("show");
     });
-
-    // 登录态
-    fetch("/api/me").then(r => r.json()).then(d => {
-      if (!d.ok) { location.href = "/login.html"; return; }
-      document.getElementById("uname").textContent = "👤 " + d.user.username;
-      if (d.user.role === "admin") document.getElementById("adminLink").style.display = "";
-    }).catch(() => { location.href = "/login.html"; });
-
-    document.getElementById("logout").onclick = async () => {
-      await fetch("/api/logout", { method: "POST" }).catch(() => {});
-      location.href = "/login.html";
-    };
 
     // Service Worker 注册（离线可用、可安装）
     if ("serviceWorker" in navigator) {

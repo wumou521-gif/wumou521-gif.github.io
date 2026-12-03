@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
+<meta http-equiv="Expires" content="0">
+<title>小猫猫专业扫描三十年</title>
+<meta name="theme-color" content="#161b22">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="小猫猫专业扫描三十年">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --up:#f85149; --warn:#d29922; }
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body {
+    background:var(--bg); color:var(--text);
+    font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    height:100vh; height:100dvh; display:flex; flex-direction:column; overflow:hidden;
+    padding-top:env(safe-area-inset-top);
+  }
+  header { padding:12px 16px 8px; border-bottom:1px solid var(--border); background:var(--panel); flex-shrink:0; }
+  .headrow { display:flex; align-items:flex-start; gap:10px; }
+  header h1 { font-size:17px; display:flex; align-items:center; gap:8px; }
+  header .sub { color:var(--muted); font-size:11.5px; margin-top:3px; line-height:1.5; }
+  .userbox { margin-left:auto; display:flex; align-items:center; gap:6px; flex-shrink:0; }
+  .userbox .name { font-size:11.5px; color:var(--muted); max-width:96px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .userbox a, .userbox button {
+    background:#21262d; color:var(--text); border:1px solid var(--border); border-radius:7px;
+    padding:5px 9px; font-size:11.5px; cursor:pointer; text-decoration:none; white-space:nowrap;
+  }
+  .userbox a:hover, .userbox button:hover { border-color:var(--accent); color:var(--accent); }
+  nav { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-top:10px; }
+  nav button {
+    background:#21262d; color:var(--text); border:1px solid var(--border);
+    border-radius:9px; padding:10px 4px; font-size:13px; cursor:pointer; white-space:nowrap;
+  }
+  nav button.active { background:rgba(88,166,255,.15); border-color:var(--accent); color:var(--accent); font-weight:600; }
+  main { flex:1; position:relative; }
+  main iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:var(--bg); display:none; }
+  main iframe.show { display:block; }
+  #installTip {
+    display:none; position:fixed; left:50%; transform:translateX(-50%); bottom:calc(16px + env(safe-area-inset-bottom));
+    background:rgba(22,27,34,.96); border:1px solid var(--accent); color:var(--text);
+    padding:10px 16px; border-radius:20px; font-size:13px; z-index:99; box-shadow:0 6px 20px rgba(0,0,0,.5);
+  }
+  @media (max-width:480px) {
+    header h1 { font-size:15px; }
+    header .sub { font-size:11px; }
+    nav button { font-size:13px; padding:10px 6px; }
+    .userbox .name { display:none; }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div class="headrow">
+      <div>
+        <h1>🐱 小猫猫专业扫描三十年</h1>
+        <div class="sub">多维数据扫描与趋势观察 · 涨红跌绿 · 不构成投资建议 <b id="ver" style="color:#58a6ff;">v49</b></div>
+      </div>
+    </div>
+    <nav>
+      <button class="active" data-t="t1">📈 指标信号</button>
+      <button data-t="t2">🚀 拉盘扫描</button>
+      <button data-t="t3">🕵️ 埋伏扫描</button>
+      <button data-t="t4">🐋 主力行为</button>
+      <button data-t="t5">👺 妖币待选</button>
+      <button data-t="t6">🎯 多空雷达</button>
+      <button data-t="t7">💰 聪明钱</button>
+      <button data-t="t8">⚡ 短线伏击</button>
+      <button data-t="t9">🎯 高胜率共振</button>
+      <button data-t="t10">📅 上所·解锁</button>
+      <button data-t="t11">🚨 爆发雷达</button>
+    </nav>
+  </header>
+  <main>
+    <iframe id="t1" class="show" src="signal-dashboard.html?v=53"></iframe>
+    <iframe id="t2" src="derivatives-pump-scanner.html?v=53"></iframe>
+    <iframe id="t3" src="ambush-scanner.html?v=53"></iframe>
+    <iframe id="t4" src="smartmoney-scanner.html?v=53"></iframe>
+    <iframe id="t5" src="meme-scanner.html?v=53"></iframe>
+    <iframe id="t6" src="whale-radar.html?v=53"></iframe>
+    <iframe id="t7" src="smart-money.html?v=53"></iframe>
+    <iframe id="t8" src="breakout-scanner.html?v=53"></iframe>
+    <iframe id="t9" src="precision-scanner.html?v=53"></iframe>
+    <iframe id="t10" src="listing-unlock-radar.html?v=53"></iframe>
+    <iframe id="t11" src="burst-radar.html?v=53"></iframe>
+  </main>
+  <div id="installTip">点击浏览器菜单 →「添加到主屏幕」，即可像 App 一样使用</div>
+  <script>
+    /* 头部版本号自动跟随 iframe 缓存版本（?v=NN），以后升级不会再停更 */
+    try { const m = (document.getElementById("t3").getAttribute("src") || "").match(/v=(\d+)/); if (m) document.getElementById("ver").textContent = "v" + m[1]; } catch (e) {}
+
+    document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+      document.querySelectorAll("nav button").forEach(x => x.classList.remove("active"));
+      document.querySelectorAll("main iframe").forEach(f => f.classList.remove("show"));
+      b.classList.add("active");
+      document.getElementById(b.dataset.t).classList.add("show");
+    });
+
+    // Service Worker 注册（离线可用、可安装）
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+    }
+
+    // 安卓 Chrome 安装提示
+    let deferred = null;
+    window.addEventListener("beforeinstallprompt", e => {
+      e.preventDefault(); deferred = e;
+      const tip = document.getElementById("installTip");
+      tip.textContent = "📲 点此安装到桌面，像 App 一样使用";
+      tip.style.display = "block"; tip.style.cursor = "pointer";
+      tip.onclick = async () => { tip.style.display = "none"; deferred.prompt(); };
+    });
+    // iOS Safari 手动提示
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+    const standalone = window.navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+    if (isIOS && !standalone) {
+      const tip = document.getElementById("installTip");
+      tip.style.display = "block";
+      setTimeout(() => tip.style.display = "none", 8000);
+    }
+  </script>
+</body>
+</html>
