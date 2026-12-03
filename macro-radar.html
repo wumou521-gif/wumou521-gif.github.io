@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🌐 宏观雷达 — 消息面影响力度评分</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--border:#30363d;--text:#e6edf3;--muted:#8b949e;--up:#f85149;--down:#3fb950;--accent:#58a6ff;--warn:#d29922;--gold:#e3b341;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:18px;max-width:1440px;margin:0 auto;font-size:14px;}
+  h1{font-size:20px;margin-bottom:4px;}
+  .sub{color:var(--muted);font-size:12.5px;margin-bottom:12px;line-height:1.6;}
+  .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-bottom:12px;}
+  select,button{background:#21262d;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 12px;font-size:13px;cursor:pointer;}
+  button:hover,select:hover{border-color:var(--accent);}
+  .status{font-size:12.5px;color:var(--muted);margin-left:auto;}
+  .status.ok{color:var(--down);}.status.err{color:var(--up);}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:12px;}
+  .card h2{font-size:14px;color:var(--accent);margin-bottom:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th,td{padding:6px 6px;border-bottom:1px solid #21262d;text-align:right;white-space:nowrap;}
+  th{color:var(--muted);font-weight:500;position:sticky;top:0;background:var(--panel);}
+  th:first-child,td:first-child,th:nth-child(3),td:nth-child(3){text-align:left;}
+  tr:hover td{background:#1c2129;}
+  .up{color:var(--up);}.down{color:var(--down);}.muted{color:var(--muted);}.gold{color:var(--gold);}
+  .badge{display:inline-block;padding:1px 8px;border-radius:9px;font-size:11px;font-weight:600;}
+  .b-hot{background:rgba(248,81,73,.18);color:#ff7b72;}
+  .b-mid{background:rgba(227,179,65,.16);color:var(--gold);}
+  .b-low{background:rgba(63,185,80,.12);color:var(--down);}
+  .b-info{background:rgba(88,166,255,.14);color:var(--accent);}
+  .note{font-size:12px;color:var(--muted);line-height:1.8;}
+  .disclaimer{border-left:3px solid var(--warn);padding-left:10px;}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-bottom:12px;}
+  .kpi{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px 14px;}
+  .kpi h3{font-size:12.5px;color:var(--muted);font-weight:500;margin-bottom:6px;}
+  .kpi .big{font-size:24px;font-weight:700;}
+  .kpi .meta{font-size:12px;color:var(--muted);line-height:1.7;}
+  /* 评分卡 */
+  .scorecard{text-align:center;padding:18px;}
+  .scorecard .dir{font-size:26px;font-weight:800;margin:6px 0;}
+  .scorecard .stars{font-size:20px;letter-spacing:4px;}
+  .scorecard .sum{font-size:12.5px;color:var(--muted);margin-top:4px;}
+  .why{ text-align:left; margin-top:12px; font-size:12.5px; line-height:1.9;}
+  .why li{margin-left:18px;}
+  .why .pos{color:var(--down);}.why .neg{color:var(--up);}.why .neu{color:var(--muted);}
+  /* 恐慌条 */
+  .gauge{height:14px;border-radius:7px;background:linear-gradient(90deg,#f85149 0%,#d29922 50%,#3fb950 100%);position:relative;margin:10px 0 6px;}
+  .gauge .pin{position:absolute;top:-5px;width:4px;height:24px;background:#fff;border-radius:2px;transform:translateX(-2px);}
+  .gauge-labels{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);}
+  .spark{display:flex;gap:2px;align-items:flex-end;height:34px;margin-top:8px;}
+  .spark i{flex:1;background:rgba(88,166,255,.35);border-radius:1px 1px 0 0;min-height:2px;}
+  .wrap{overflow:auto;max-height:430px;}
+  .tr-hot td{background:rgba(248,81,73,.055);}
+  .evrow td{background:rgba(227,179,65,.06);}
+  .err{color:var(--up);font-size:12px;}
+</style>
+</head>
+<body>
+  <h1>🌐 宏观雷达</h1>
+  <div class="sub">
+    消息面影响力度 = <b>方向 × 确定性 × (1−已定价程度) × 时间衰减</b>。原则：<b>已定价的消息不再是消息</b>（加息100%定价≈落地利空出尽）；链上解锁（100%发生）&gt; 宏观数据（确定公布方向不定）&gt; 政策预期（反复）&gt; 喊单（噪音，只做反向）。
+    消息面改变<b>节奏</b>，盘面改变<b>方向</b>——本页评分用于校准埋伏/妖币页信号的权重，不独立发信号。
+  </div>
+
+  <div class="bar">
+    <button id="scan">🔄 拉取实时盘面与情绪</button>
+    <span class="status" id="st">待拉取</span>
+  </div>
+
+  <!-- 综合评分卡 -->
+  <div class="card scorecard" id="scoreCard">
+    <div style="font-size:13px;color:var(--muted);">消息面综合评分</div>
+    <div class="dir muted" id="scDir">— 拉取后计算 —</div>
+    <div class="stars muted" id="scStars">☆☆☆</div>
+    <div class="sum" id="scSum">分值 0</div>
+    <ul class="why" id="scWhy"></ul>
+  </div>
+
+  <div class="grid">
+    <!-- 恐慌指数 -->
+    <div class="kpi">
+      <h3>😨 加密恐慌贪婪指数（alternative.me）<span id="fngCache"></span></h3>
+      <div class="big" id="fngVal">—</div>
+      <div class="gauge"><div class="pin" id="fngPin" style="left:0;"></div></div>
+      <div class="gauge-labels"><span>0 极度恐惧</span><span>50</span><span>100 极度贪婪</span></div>
+      <div class="spark" id="fngSpark"></div>
+      <div class="meta" id="fngMeta"></div>
+    </div>
+    <!-- 美元指数 -->
+    <div class="kpi">
+      <h3>💵 美元指数 DXY（腾讯财经）<span id="dxyCache"></span></h3>
+      <div class="big" id="dxyVal">—</div>
+      <div class="meta" id="dxyMeta"></div>
+    </div>
+    <!-- 美股 -->
+    <div class="kpi">
+      <h3>🗽 美股三大指数（腾讯财经）<span id="usCache"></span></h3>
+      <div id="usBody" class="meta">—</div>
+      <div class="meta" id="usMeta"></div>
+    </div>
+    <!-- BTC/ETH -->
+    <div class="kpi">
+      <h3>₿ BTC / Ξ ETH（Gate）</h3>
+      <div id="cryptoBody" class="meta">—</div>
+      <div class="meta" id="cryptoMeta"></div>
+    </div>
+  </div>
+
+  <!-- 宏观日历 -->
+  <div class="card">
+    <h2>📅 宏观日历（北京时间 GMT+8）<span id="calNext" class="badge b-info"></span></h2>
+    <div class="wrap"><table>
+      <thead><tr><th>日期</th><th>时间</th><th>事件</th><th>级别</th><th>备注 / 历史波动</th></tr></thead>
+      <tbody id="calBody"></tbody>
+    </table></div>
+    <p class="note disclaimer" style="margin-top:10px;">⚠ 数据发布前后 30 分钟为全天流动性最薄、插针高危窗口——对应扫描器「插针率」用法，别在窗口内重仓挂单。「已定价」事件的落地当日更常见<b>利空出尽反弹</b>，别拿公布前的下跌线性外推。</p>
+  </div>
+
+  <!-- 解锁雷达 -->
+  <div class="card">
+    <h2>🔓 12月解锁雷达（UTC日期·价值按近期价格快照）</h2>
+    <div class="wrap"><table>
+      <thead><tr><th>日期</th><th>代币</th><th>数量 / 价值</th><th>占比</th><th>接收方</th></tr></thead>
+      <tbody id="unlockBody"></tbody>
+    </table></div>
+    <p class="note" style="margin-top:10px;" id="unlockNote"></p>
+  </div>
+
+  <!-- ETF 与资金面 -->
+  <div class="card">
+    <h2>🏛 资金面与美联储（每周人工更新）<span class="badge b-low">更新于 <span id="updDate"></span></span></h2>
+    <div class="meta note" id="fedBody"></div>
+    <div class="meta note" id="etfBody" style="margin-top:8px;"></div>
+  </div>
+
+  <!-- 反向温度计 -->
+  <div class="card">
+    <h2>🌡 反向温度计</h2>
+    <p class="note" id="thermo"></p>
+  </div>
+
+  <script>
+  const $=id=>document.getElementById(id);
+  const fmtN=(v,d=2)=>v==null||isNaN(v)?"—":(+v).toFixed(d);
+  const cls=v=>v>0?"up":v<0?"down":"muted";
+  const sign=v=>v>0?"+":"";
+
+  function cacheSave(k,v){try{localStorage.setItem(k,JSON.stringify({t:Date.now(),v}));}catch(e){}}
+  function cacheGet(k,maxAge){try{const o=JSON.parse(localStorage.getItem(k)||"null");if(o&&Date.now()-o.t<maxAge){const el=$(k+"Cache");if(el)el.innerHTML=` <span class="muted">(缓存 ${new Date(o.t).toTimeString().slice(0,5)})</span>`;return o.v;}}catch(e){}return null;}
+
+  async function jget(url,ms){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(url,{signal:c.signal});if(!r.ok)throw new Error(r.status);return await r.json();}finally{clearTimeout(t);}}
+
+  /* ============ 恐慌指数 ============ */
+  let FNG=null, FNG_CONSEC=0;
+  async function loadFNG(){
+    try{
+      const d=await jget("https://api.alternative.me/fng/?limit=30",10000);
+      const list=d.data.map(x=>({v:+x.value,ts:+x.timestamp*1000,cls:x.value_classification}));
+      FNG=list[0];
+      cacheSave("ksx_fng",list);
+    }catch(e){
+      const c=cacheGet("ksx_fng",36*3600*1000); if(c){FNG=c[0]; FNG_STALE=true; list=c;}
+      else return renderFngErr();
+    }
+    var list; /* reassign above when cache */
+    const vals=(cacheGet("ksx_fng",36*3600*1000)||[]);
+    FNG_CONSEC=0; for(const x of vals){ if(x.v<=20)FNG_CONSEC++; else break; }
+    renderFNG(vals);
+  }
+  let FNG_STALE=false;
+  function renderFNG(vals){
+    if(!FNG) return;
+    $("fngVal").textContent=FNG.v;
+    $("fngVal").className="big "+(FNG.v<=25?"up":FNG.v>=75?"down":FNG.v<=45?"":"gold");
+    $("fngPin").style.left=FNG.v+"%";
+    const hi=Math.max(...vals.map(x=>x.v),100);
+    $("fngSpark").innerHTML=vals.slice().reverse().map(x=>`<i style="height:${Math.max(4,x.v/hi*100)}%" title="${x.v}"></i>`).join("");
+    $("fngMeta").innerHTML=`昨日 ${vals[1]?vals[1].v:"—"} · 7日均值 ${(vals.slice(0,7).reduce((a,b)=>a+b.v,0)/Math.max(1,vals.slice(0,7).length)).toFixed(1)} · <b class="gold">连续极度恐惧(≤20) ${FNG_CONSEC} 天</b>${FNG_STALE?' · <span class="err">实时源不可达,展示缓存</span>':''}`;
+  }
+  function renderFngErr(){ $("fngVal").textContent="✕"; $("fngMeta").innerHTML='<span class="err">alternative.me 不可达（可挂梯子后刷新）</span>'; }
+
+  /* ============ 腾讯财经：美元指数 + 美股 ============ */
+  let DXY=null, US=[];
+  /* 腾讯接口返回 text/html MIME（浏览器拒绝script执行），但带 CORS *，改用 fetch + GBK 解码 */
+  async function loadTencent(){
+    try{
+      const c=new AbortController(); const t=setTimeout(()=>c.abort(),9000);
+      const res=await fetch("https://qt.gtimg.cn/q=usDJI,usIXIC,usINX,whUSDX&t="+Date.now(),{signal:c.signal});
+      clearTimeout(t);
+      const buf=await res.arrayBuffer();
+      const txt=new TextDecoder("gbk").decode(buf);
+      parseTencentText(txt);
+      if(!DXY||isNaN(DXY.val)) renderUsErr();
+    }catch(e){ renderUsErr(); }
+  }
+  function parseTencentText(txt){
+    const grab=code=>{ const m=txt.match(new RegExp('v_'+code+'="([^"]*)"')); return m?m[1]:""; };
+    const gv=(code,idxs)=>{ const f=grab(code).split("~"); for(const i of idxs){ const v=parseFloat(f[i]); if(!isNaN(v))return v; } return null; };
+    DXY={ val:gv("whUSDX",[3]), pct:gv("whUSDX",[12,11]), name:"美元指数" };
+    US=[["道琼斯","usDJI"],["纳斯达克","usIXIC"],["标普500","usINX"]].map(([n,code])=>{
+      return { name:n, val:gv(code,[3]), pct:gv(code,[32,31]) };
+    }).filter(x=>x.val!=null&&!isNaN(x.val));
+    cacheSave("ksx_us",{dxy:DXY,us:US});
+    if(!DXY.val&&!US.length) return renderUsErr();
+    if(DXY.val&&!isNaN(DXY.val)){
+      $("dxyVal").textContent=fmtN(DXY.val);
+      $("dxyVal").className="big "+(DXY.pct>0?"up":"down");
+      $("dxyMeta").innerHTML=`日变动 <b class="${cls(DXY.pct)}">${sign(DXY.pct)}${fmtN(DXY.pct)}%</b> ${DXY.val>=105?'· <b class="up">≥105 高压区·压制无息资产</b>':DXY.val>=104?'· ≥104 偏强':''}`;
+    } else { $("dxyVal").textContent="✕"; $("dxyCache").innerHTML=' <span class="err">源不可达</span>'; }
+    if(US.length){
+      $("usBody").innerHTML=US.map(x=>`<div style="display:flex;justify-content:space-between;margin:3px 0;"><span>${x.name}</span><b>${fmtN(x.val)}</b><b class="${cls(x.pct)}">${sign(x.pct)}${fmtN(x.pct)}%</b></div>`).join("");
+      const avg=US.reduce((a,b)=>a+(b.pct||0),0)/US.length;
+      $("usMeta").innerHTML=`均值 <b class="${cls(avg)}">${sign(avg)}${fmtN(avg)}%</b> ${avg<=-1.5?'· <b class="up">重挫·风险偏好收缩</b>':avg>=1?'· <b class="down">大涨·风险偏好回暖</b>':''}`;
+    } else renderUsErr();
+  }
+  function renderUsErr(){
+    const c=cacheGet("ksx_us",36*3600*1000);
+    if(c&&c.dxy){ DXY=c.dxy; US=c.us; parseRenderFromCache(); $("usCache").innerHTML=' <span class="err">(缓存)</span>'; }
+    else { $("usBody").innerHTML='<span class="err">腾讯财经源不可达</span>'; if(!$("dxyVal").textContent||$("dxyVal").textContent==="—")$("dxyVal").textContent="✕"; }
+  }
+  function parseRenderFromCache(){
+    if(DXY&&DXY.val){ $("dxyVal").textContent=fmtN(DXY.val); $("dxyVal").className="big "+(DXY.pct>0?"up":"down"); $("dxyMeta").innerHTML=`日变动 <b class="${cls(DXY.pct)}">${sign(DXY.pct)}${fmtN(DXY.pct)}%</b>`; }
+    if(US&&US.length){ $("usBody").innerHTML=US.map(x=>`<div style="display:flex;justify-content:space-between;margin:3px 0;"><span>${x.name}</span><b>${fmtN(x.val)}</b><b class="${cls(x.pct)}">${sign(x.pct)}${fmtN(x.pct)}%</b></div>`).join(""); }
+  }
+
+  /* ============ Gate：BTC/ETH ============ */
+  let BTC=null,ETH=null,FUND={};
+  async function loadGate(){
+    try{
+      const [b,e,fb,fe]=await Promise.all([
+        jget("https://api.gateio.ws/api/v4/spot/tickers?currency_pair=BTC_USDT",8000),
+        jget("https://api.gateio.ws/api/v4/spot/tickers?currency_pair=ETH_USDT",8000),
+        jget("https://api.gateio.ws/api/v4/futures/usdt/contracts/BTC_USDT",8000),
+        jget("https://api.gateio.ws/api/v4/futures/usdt/contracts/ETH_USDT",8000),
+      ]);
+      BTC={p:+b[0].last,chg:+b[0].change_percentage};
+      ETH={p:+e[0].last,chg:+e[0].change_percentage};
+      FUND={btc:+fb.funding_rate, eth:+fe.funding_rate};
+      cacheSave("ksx_gate",{btc:BTC,eth:ETH,fund:FUND});
+    }catch(e){
+      const c=cacheGet("ksx_gate",12*3600*1000);
+      if(c){BTC=c.btc;ETH=c.eth;FUND=c.fund;$("cryptoMeta").innerHTML='<span class="err">Gate不可达·展示缓存</span>';}
+    }
+    if(BTC){
+      $("cryptoBody").innerHTML=`
+        <div style="display:flex;justify-content:space-between;margin:3px 0;"><span>BTC</span><b>$${fmtN(BTC.p,0)}</b><b class="${cls(BTC.chg)}">${sign(BTC.chg)}${fmtN(BTC.chg)}%</b></div>
+        <div style="display:flex;justify-content:space-between;margin:3px 0;"><span>ETH</span><b>$${fmtN(ETH.p,0)}</b><b class="${cls(ETH.chg)}">${sign(ETH.chg)}${fmtN(ETH.chg)}%</b></div>`;
+      const f=FUND.btc;
+      $("cryptoMeta").innerHTML=`BTC资金费率 ${fmtN(f*100,4)}% ${f>0.00008?'· <b class="up">多头拥挤付费·杠杆未出清</b>':f<-0.0001?'· <b class="down">空头拥挤·轧空燃料</b>':'· 中性'}`;
+    } else $("cryptoBody").innerHTML='<span class="err">Gate源不可达</span>';
+  }
+
+  /* ============ 静态宏观数据 ============ */
+  let MACRO=null;
+  async function loadMacro(){
+    try{ MACRO=await jget("js/macro-data.json?x="+Date.now(),8000); }
+    catch(e){ MACRO=null; }
+    if(!MACRO){ $("calBody").innerHTML='<tr><td colspan="5" class="err">macro-data.json 加载失败</td></tr>'; return; }
+    $("updDate").textContent=MACRO.updated;
+    /* 日历 */
+    const now=Date.now();
+    const rows=MACRO.calendar.map(c=>{
+      const dt=new Date(c.d+"T"+(/^[0-9:]+$/.test(c.t)?c.t:"00:00")+":00+08:00");
+      return {...c, ts:dt.getTime()};
+    }).sort((a,b)=>a.ts-b.ts);
+    const nextHigh=rows.find(r=>r.impact==="high"&&r.ts>now-24*3600*1000);
+    if(nextHigh){
+      const h=Math.max(0,(nextHigh.ts-now)/3600000)|0;
+      $("calNext").textContent=`最近重磅：${nextHigh.name} · ${h<48?`约${h}小时后`:`${Math.round(h/24)}天后`}`;
+      window.__nextHigh=nextHigh;
+    }
+    $("calBody").innerHTML=rows.map(r=>{
+      const near=r.impact==="high"&&Math.abs(r.ts-now)<3*24*3600*1000;
+      const past=r.ts<now-12*3600*1000;
+      const bl=r.impact==="high"?'<span class="badge b-hot">重磅</span>':r.impact==="mid"?'<span class="badge b-mid">中</span>':'<span class="badge b-low">低</span>';
+      return `<tr class="${near?'evrow':''}" style="${past?'opacity:.45':''}"><td>${r.d.slice(5)}</td><td>${r.t}</td><td>${r.name}</td><td>${bl}</td><td class="muted" style="white-space:normal;max-width:420px;">${r.note||""}${r.histVol?`<br><span class="gold">${r.histVol}</span>`:""}</td></tr>`;
+    }).join("");
+    /* 解锁 */
+    $("unlockNote").textContent="📌 "+MACRO.unlockRules;
+    const uRows=MACRO.unlocks.map(u=>({...u,ts:new Date(u.d+"T00:00:00+08:00").getTime()})).sort((a,b)=>a.ts-b.ts);
+    window.__unlock7d=uRows.filter(u=>u.ts>now&&u.ts<now+7*24*3600*1000&&u.level!=="low");
+    $("unlockBody").innerHTML=uRows.map(u=>{
+      const days=Math.round((u.ts-now)/86400000);
+      const past=u.ts<now;
+      const bl=u.level==="high"?'<span class="badge b-hot">高危</span>':u.level==="mid"?'<span class="badge b-mid">中</span>':'<span class="badge b-low">低</span>';
+      return `<tr class="${u.level==='high'&&!past?'tr-hot':''}" style="${past?'opacity:.4':''}"><td>${u.d.slice(5)}${past?"":" · "+(days<=0?"今天":days+"天")} </td><td><b>${u.sym}</b></td><td>${u.amount} · <span class="gold">${u.value}</span></td><td>${u.pct}</td><td class="muted" style="white-space:normal;max-width:260px;">${u.recipients||""}${u.note?`<br><span class="up">${u.note}</span>`:""}</td></tr>`;
+    }).join("");
+    /* 美联储 + ETF */
+    $("fedBody").innerHTML=`美联储利率区间：<b>${MACRO.fed.rate}</b> · 12月会议 ${MACRO.fed.nextMeeting} · 加息25bp定价 <b class="up">${MACRO.fed.hikeOdds25bp}</b><br>${MACRO.fed.note}`;
+    $("etfBody").innerHTML=`<b>ETF/现货资金面：</b>${MACRO.etf.summary}<br><b class="${MACRO.etf.bias<0?'up':'down'}">影响：${MACRO.etf.impact}</b> · 观察信号：${MACRO.etf.watch}`;
+    /* 反向温度计 */
+    const fngNow=FNG?FNG.v:null;
+    let th=MACRO.reverseThermo;
+    if(fngNow!=null&&fngNow<=15) th+=`<br><b class="down">当前恐慌 ${fngNow} ≤15：若此时大V集体看空 → 反转前兆计数中，别跟着喊空割在地板上</b>`;
+    else if(fngNow!=null&&fngNow>=75) th+=`<br><b class="up">当前贪婪 ${fngNow} ≥75：若此时集体喊单 → 顶部特征，别当最后接盘人</b>`;
+    $("thermo").innerHTML=th;
+  }
+
+  /* ============ 综合评分 ============ */
+  function score(){
+    if(!MACRO) return;
+    let sc=0; const why=[];
+    /* 恐慌 */
+    if(FNG){
+      if(FNG.v<=20&&FNG_CONSEC>=5){ sc+=3; why.push(`<li class="pos">恐慌 ${FNG.v}·连续${FNG_CONSEC}天极度恐惧 → 中期底部区域（反向偏多·但短线仍可能下杀）</li>`); }
+      else if(FNG.v<=15){ sc+=1; why.push(`<li class="pos">恐慌 ${FNG.v} 极度恐惧 → 情绪冰点（中期偏多·确认要等盘面信号）</li>`); }
+      else if(FNG.v>=70){ sc-=2; why.push(`<li class="neg">恐慌 ${FNG.v} 贪婪区 → 拥挤风险（偏空）</li>`); }
+      else why.push(`<li class="neu">恐慌 ${FNG.v} 中性区间 → 无增量信息</li>`);
+    }
+    /* 美元 */
+    if(DXY&&DXY.val&&!isNaN(DXY.val)){
+      if(DXY.val>=105.5){ sc-=3; why.push(`<li class="neg">美元指数 ${fmtN(DXY.val)} 高压区 → 压制无息资产（偏空）</li>`); }
+      else if(DXY.pct>=0.3&&DXY.val>=104){ sc-=2; why.push(`<li class="neg">美元走强 ${sign(DXY.pct)}${fmtN(DXY.pct)}%（偏空）</li>`); }
+      else if(DXY.pct<=-0.3){ sc+=2; why.push(`<li class="pos">美元走弱 ${sign(DXY.pct)}${fmtN(DXY.pct)}% → 缓解压力（偏多）</li>`); }
+    }
+    /* 美股 */
+    if(US&&US.length){
+      const avg=US.reduce((a,b)=>a+(b.pct||0),0)/US.length;
+      if(avg<=-1.5){ sc-=3; why.push(`<li class="neg">美股重挫 ${sign(avg)}${fmtN(avg)}% → 风险偏好收缩（偏空）</li>`); }
+      else if(avg<=-0.5){ sc-=1; why.push(`<li class="neg">美股走弱 ${sign(avg)}${fmtN(avg)}%（轻度偏空）</li>`); }
+      else if(avg>=1){ sc+=2; why.push(`<li class="pos">美股走强 ${sign(avg)}${fmtN(avg)}% → 风险偏好回暖（偏多）</li>`); }
+    }
+    /* 资金费率 */
+    if(FUND.btc!=null&&!isNaN(FUND.btc)){
+      if(FUND.btc>0.00008){ sc-=1; why.push(`<li class="neg">BTC资金费率为正且偏高 → 多头拥挤付费·杠杆未出清（下跌燃料仍在）</li>`); }
+      else if(FUND.btc<-0.0001){ sc+=1; why.push(`<li class="pos">资金费率转负 → 空头拥挤·轧空燃料积累（偏多）</li>`); }
+    }
+    /* ETF */
+    if(MACRO.etf.bias<0){ sc-=1; why.push(`<li class="neg">ETF持续净流出+Coinbase溢价为负 → 大资金未回头（偏空·周度更新）</li>`); }
+    /* 解锁 */
+    const u7=window.__unlock7d||[];
+    if(u7.length){
+      const heavy=u7.filter(u=>u.level==="high").length;
+      if(heavy>=2){ sc-=2; why.push(`<li class="neg">未来7天高危解锁 ${heavy} 笔（${u7.map(u=>u.sym).join("/")}）→ 抛压窗口（偏空）</li>`); }
+      else if(u7.length>=2){ sc-=1; why.push(`<li class="neg">未来7天解锁：${u7.map(u=>u.sym).join("/")} → 结构性抛压（轻度偏空）</li>`); }
+    }
+    /* 事件窗口（只改注记不改分——方向五五开） */
+    const nh=window.__nextHigh;
+    let eventTag="";
+    if(nh){
+      const dh=(nh.ts-Date.now())/3600000;
+      if(dh<36&&dh>-24){ eventTag=`<li class="neu">⚠ ${nh.name} 在${dh>0?Math.round(dh)+"小时后":"昨日已公布"} → 事件窗口·波动放大·方向五五开${/FOMC/.test(nh.name)&&/100%/.test(MACRO.fed.hikeOdds25bp)?"（加息已100%定价·落地或利空出尽）":""}；发布前后30分钟别挂重仓单</li>`; }
+    }
+    /* 结论 */
+    const dir=sc>=3?"偏多":sc<=-3?"偏空":sc>=1?"中性略偏多":sc<=-1?"中性略偏空":"中性";
+    const stars=Math.abs(sc)>=5?"★★★":Math.abs(sc)>=3?"★★":Math.abs(sc)>=1?"★":"☆";
+    const col=sc>=3?"down":sc<=-3?"up":"muted"; /* 涨红跌绿：偏空=风险=红字提示 */
+    $("scDir").textContent=`消息面 ${dir}`; $("scDir").className="dir "+col;
+    $("scStars").textContent=stars; $("scStars").className="stars "+col;
+    $("scSum").textContent=`分值 ${sc>0?"+":""}${sc} · 方向×确定性×(1−已定价)×时间衰减`;
+    $("scWhy").innerHTML=(eventTag? [eventTag,...why] : why).join("");
+  }
+
+  /* ============ 入口 ============ */
+  let timer=null;
+  async function runAll(){
+    $("st").textContent="拉取中…"; $("st").className="status";
+    await loadMacro();
+    await Promise.allSettled([loadFNG(), loadGate()]);
+    loadTencent();
+    setTimeout(()=>{ score(); $("st").textContent="完成 "+new Date().toTimeString().slice(0,5); $("st").className="status ok"; },4200);
+  }
+  $("scan").onclick=runAll;
+  loadMacro().then(()=>{ loadFNG(); loadGate(); loadTencent(); setTimeout(score,4200); });
+  </script>
+</body>
+</html>
