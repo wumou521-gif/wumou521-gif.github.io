@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>小猫猫专业扫描三十年 · 指标信号</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --up: #f85149;      /* 涨=红（中国习惯） */
+    --down: #3fb950;    /* 跌=绿 */
+    --accent: #58a6ff;
+    --warn: #d29922;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    padding: 20px;
+    max-width: 1280px;
+    margin: 0 auto;
+  }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+  .controls {
+    display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 16px; margin-bottom: 16px;
+  }
+  select, button {
+    background: #21262d; color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px 14px; font-size: 14px; cursor: pointer;
+  }
+  button:hover, select:hover { border-color: var(--accent); }
+  .status { font-size: 13px; color: var(--muted); margin-left: auto; }
+  .status.ok { color: var(--down); }
+  .status.err { color: var(--up); }
+
+  .grid { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px; margin-bottom: 16px;
+  }
+  .card h2 { font-size: 15px; margin-bottom: 12px; color: var(--accent); }
+
+  #priceBig { font-size: 34px; font-weight: 700; }
+  .chg-up { color: var(--up); } .chg-down { color: var(--down); }
+
+  canvas { width: 100%; display: block; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+  th { color: var(--muted); font-weight: 500; }
+  .sig-buy { color: var(--up); font-weight: 600; }
+  .sig-sell { color: var(--down); font-weight: 600; }
+  .sig-neutral { color: var(--muted); }
+
+  .score-box { text-align: center; padding: 12px 0; }
+  #scoreNum { font-size: 40px; font-weight: 700; }
+  #scoreLabel { font-size: 16px; margin-top: 4px; font-weight: 600; }
+  .scorebar { height: 10px; background: #21262d; border-radius: 5px; margin-top: 12px; position: relative; overflow: hidden; }
+  .scorebar .fill { position: absolute; top: 0; bottom: 0; left: 50%; border-radius: 5px; transition: all .5s; }
+
+  .note { font-size: 12px; color: var(--muted); line-height: 1.7; }
+  .tag { display:inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; border: 1px solid var(--border); color: var(--muted); margin-right: 6px; }
+  .disclaimer { border-left: 3px solid var(--warn); padding-left: 10px; }
+</style>
+</head>
+<body>
+  <h1>📈 指标信号扫描</h1>
+  <div class="sub">基于公开行情 API 的多指标技术分析 · RSI / MACD / MA / 布林带 / OBV / 成交量 · 涨红跌绿</div>
+
+  <div class="controls">
+    <label>币种
+      <select id="symbol">
+        <option value="BTCUSDT">BTC/USDT</option>
+        <option value="ETHUSDT">ETH/USDT</option>
+        <option value="BNBUSDT">BNB/USDT</option>
+        <option value="SOLUSDT">SOL/USDT</option>
+        <option value="XRPUSDT">XRP/USDT</option>
+        <option value="DOGEUSDT">DOGE/USDT</option>
+      </select>
+    </label>
+    <label>周期
+      <select id="interval">
+        <option value="15m">15 分钟</option>
+        <option value="1h">1 小时</option>
+        <option value="4h">4 小时</option>
+        <option value="1d" selected>日线</option>
+      </select>
+    </label>
+    <button id="refresh">🔄 刷新</button>
+    <button id="autoBtn">▶ 自动刷新(30s)</button>
+    <span id="status" class="status">就绪</span>
+  </div>
+
+  <div class="card">
+    <div style="display:flex; align-items:baseline; gap:16px; flex-wrap:wrap;">
+      <span id="coinName" style="font-size:18px; font-weight:600;">BTC/USDT</span>
+      <span id="priceBig">--</span>
+      <span id="chg24" style="font-size:15px;">--</span>
+    </div>
+    <canvas id="chart" height="420"></canvas>
+    <div class="note" id="chartLegend" style="margin-top:6px;">
+      <span class="tag">MA20</span><span class="tag">MA50</span><span class="tag">布林带(20,2)</span>　下方为成交量
+    </div>
+  </div>
+
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>指标信号明细</h2>
+        <table>
+          <thead><tr><th>指标</th><th>当前值</th><th>信号</th><th>说明</th></tr></thead>
+          <tbody id="sigTable"></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h2>🎯 交易计划（进场位 / 止损位 / 仓位）</h2>
+        <div style="display:flex; gap:12px; flex-wrap:wrap; font-size:13px; align-items:center; margin-bottom:8px;">
+          <label>账户(USDT) <input id="acct" type="number" value="10000" style="width:90px; background:#21262d; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 8px;"></label>
+          <label>单笔风险 <input id="riskPct" type="number" value="1" step="0.5" min="0.1" style="width:56px; background:#21262d; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 8px;">%</label>
+          <span class="note" style="font-size:12px;">仓位 = 账户 × 风险% ÷ 止损距离（1% 风险法则）</span>
+        </div>
+        <div id="planBody" class="note">等待数据...</div>
+      </div>
+      <div class="card disclaimer">
+        <h2>⚠️ 风险提示</h2>
+        <div class="note">
+          本看板仅做技术指标教学演示，<b>不构成投资建议</b>。单一指标在趋势行情中经常失效（如强趋势中 RSI 可长期停在 70 以上），任何信号都应配合止损与仓位管理使用。加密货币波动极大，付费"信号群"存在较高诈骗风险，请勿轻信。
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>🌐 全市场聚合（7 所）</h2>
+        <div id="marketSummary" class="note" style="margin-bottom:10px;">加载中...</div>
+        <table id="marketTable">
+          <thead><tr><th>交易所</th><th>价格</th><th>24h额</th><th>费率</th><th>占比</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div class="note" style="margin-top:10px;">
+          多所合成：价格/成交量按各所成交额加权，K 线合并为"全市场合成 K"。若某所价格明显偏离中位数，往往是局部插针或控盘痕迹。
+        </div>
+      </div>
+      <div class="card">
+        <h2>综合信号评分</h2>
+        <div class="score-box">
+          <div id="scoreNum">--</div>
+          <div id="scoreLabel">--</div>
+          <div class="scorebar"><div class="fill" id="scoreFill" style="width:0%; background:var(--muted);"></div></div>
+        </div>
+        <div class="note" style="margin-top:12px;">
+          评分由各指标多空信号加权汇总（-100 ~ +100）。正分偏多（红），负分偏空（绿），±40 以上为强烈信号。
+        </div>
+      </div>
+      <div class="card">
+        <h2>连接器 / 数据源状态</h2>
+        <table id="srcTable">
+          <thead><tr><th>数据源</th><th>接口</th><th>状态</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div class="note" style="margin-top:10px;">
+          已升级为<b>七所聚合</b>：币安 / OKX / Bybit / Bitget / MEXC / KuCoin / Gate。同时请求，失败自动跳过；K 线由可用交易所按成交额加权合成，单一所被墙不影响使用。
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script src="js/agg.js"></script>
+<script>
+/* ================= 指标计算 ================= */
+function sma(arr, n) {
+  const out = Array(arr.length).fill(null);
+  let sum = 0;
+  for (let i = 0; i < arr.length; i++) {
+    sum += arr[i];
+    if (i >= n) sum -= arr[i - n];
+    if (i >= n - 1) out[i] = sum / n;
+  }
+  return out;
+}
+function ema(arr, n) {
+  const out = Array(arr.length).fill(null);
+  const k = 2 / (n + 1);
+  let prev = null;
+  for (let i = 0; i < arr.length; i++) {
+    if (i === n - 1) {
+      let s = 0; for (let j = 0; j < n; j++) s += arr[j];
+      prev = s / n; out[i] = prev;
+    } else if (i >= n) {
+      prev = arr[i] * k + prev * (1 - k); out[i] = prev;
+    }
+  }
+  return out;
+}
+function rsi(close, n = 14) { // Wilder 平滑
+  const out = Array(close.length).fill(null);
+  let avgG = 0, avgL = 0;
+  for (let i = 1; i < close.length; i++) {
+    const d = close[i] - close[i - 1];
+    const g = Math.max(d, 0), l = Math.max(-d, 0);
+    if (i <= n) { avgG += g / n; avgL += l / n; if (i === n) out[i] = 100 - 100 / (1 + avgG / (avgL || 1e-10)); }
+    else {
+      avgG = (avgG * (n - 1) + g) / n; avgL = (avgL * (n - 1) + l) / n;
+      out[i] = 100 - 100 / (1 + avgG / (avgL || 1e-10));
+    }
+  }
+  return out;
+}
+function macd(close, f = 12, s = 26, sig = 9) {
+  const ef = ema(close, f), es = ema(close, s);
+  const line = close.map((_, i) => (ef[i] != null && es[i] != null) ? ef[i] - es[i] : null);
+  const valid = line.map(v => v == null ? 0 : v);
+  const sigRaw = ema(valid, sig);
+  const signal = line.map((v, i) => v == null ? null : sigRaw[i]);
+  const hist = line.map((v, i) => (v != null && signal[i] != null) ? v - signal[i] : null);
+  return { line, signal, hist };
+}
+function bollinger(close, n = 20, k = 2) {
+  const mid = sma(close, n);
+  const up = Array(close.length).fill(null), low = Array(close.length).fill(null), bw = Array(close.length).fill(null);
+  for (let i = n - 1; i < close.length; i++) {
+    const win = close.slice(i - n + 1, i + 1);
+    const m = mid[i];
+    const sd = Math.sqrt(win.reduce((a, x) => a + (x - m) ** 2, 0) / n);
+    up[i] = m + k * sd; low[i] = m - k * sd; bw[i] = (up[i] - low[i]) / m * 100;
+  }
+  return { mid, up, low, bw };
+}
+function obv(close, vol) {
+  const out = [0];
+  for (let i = 1; i < close.length; i++)
+    out.push(out[i - 1] + (close[i] > close[i - 1] ? vol[i] : close[i] < close[i - 1] ? -vol[i] : 0));
+  return out;
+}
+function atr(high, low, close, n = 14) {
+  const tr = [high[0] - low[0]];
+  for (let i = 1; i < close.length; i++)
+    tr.push(Math.max(high[i] - low[i], Math.abs(high[i] - close[i - 1]), Math.abs(low[i] - close[i - 1])));
+  const out = Array(close.length).fill(null);
+  let a = tr.slice(0, n).reduce((x, y) => x + y, 0) / n;
+  out[n - 1] = a;
+  for (let i = n; i < tr.length; i++) { a = (a * (n - 1) + tr[i]) / n; out[i] = a; }
+  return out;
+}
+
+/* ================= 信号引擎 ================= */
+function buildSignals(c) {
+  const { close, high, low, vol } = c;
+  const n = close.length;
+  const r = rsi(close), m = macd(close), b = bollinger(close), ob = obv(close, vol);
+  const ma20 = sma(close, 20), ma50 = sma(close, 50), ma200 = n >= 210 ? sma(close, 200) : null;
+  const at = atr(high, low, close);
+  const i = n - 1;
+  const sigs = [];
+
+  // RSI
+  const rv = r[i];
+  let rSig = 0, rTxt = "中性区间", rNote = "30–70 之间无明确方向";
+  if (rv < 30) { rSig = 1; rTxt = "超卖 → 偏多"; rNote = "低于 30，历史上有反弹倾向"; }
+  else if (rv > 70) { rSig = -1; rTxt = "超买 → 警惕"; rNote = "高于 70，强趋势中可长期停留，非卖出指令"; }
+  sigs.push({ name: "RSI(14)", val: rv.toFixed(1), sig: rSig, txt: rTxt, note: rNote });
+
+  // MACD 金叉/死叉（近3根K线内发生交叉视为有效信号）
+  let mSig = 0, mTxt = "未交叉", mNote = "观察柱状图动能变化";
+  for (let j = n - 3; j < n; j++) {
+    if (m.line[j] != null && m.signal[j] != null && m.line[j - 1] != null && m.signal[j - 1] != null) {
+      const prev = m.line[j - 1] - m.signal[j - 1], now = m.line[j] - m.signal[j];
+      if (prev <= 0 && now > 0) { mSig = 1; mTxt = "金叉 → 看多"; mNote = m.line[j] > 0 ? "零轴上方金叉，权重更高" : "零轴下方金叉，注意反弹级别"; }
+      if (prev >= 0 && now < 0) { mSig = -1; mTxt = "死叉 → 看空"; mNote = m.line[j] < 0 ? "零轴下方死叉，弱势确认" : "零轴上方死叉，回调信号"; }
+    }
+  }
+  if (mSig === 0 && m.hist[i] != null) { mTxt = m.hist[i] > 0 ? "多头动能" : "空头动能"; mSig = m.hist[i] > 0 ? 0.5 : -0.5; }
+  sigs.push({ name: "MACD(12,26,9)", val: m.hist[i] != null ? m.hist[i].toFixed(2) : "--", sig: mSig, txt: mTxt, note: mNote });
+
+  // MA50/200 金叉死叉 + 趋势过滤
+  if (ma200) {
+    const cross = ma50[i - 1] <= ma200[i - 1] && ma50[i] > ma200[i];
+    const dcross = ma50[i - 1] >= ma200[i - 1] && ma50[i] < ma200[i];
+    const above = close[i] > ma200[i];
+    sigs.push({
+      name: "MA50/200", val: (ma50[i] > ma200[i] ? "多头排列" : "空头排列"),
+      sig: ma50[i] > ma200[i] ? 0.5 : -0.5,
+      txt: cross ? "金叉 → 看多" : dcross ? "死叉 → 看空" : (above ? "价格在 MA200 上方" : "价格在 MA200 下方"),
+      note: "均线交叉滞后，更适合做趋势过滤器"
+    });
+  }
+
+  // 布林带
+  const bwNow = b.bw[i], bwAvg = b.bw.slice(-30).filter(v => v != null).reduce((a, x, _, arr) => a + x / arr.length, 0);
+  const nearLow = close[i] <= b.low[i] * 1.002, nearUp = close[i] >= b.up[i] * 0.998;
+  let bSig = 0, bTxt = "轨道内运行", bNote = "带宽 " + bwNow.toFixed(1) + "%";
+  if (bwNow < bwAvg * 0.75) { bSig = 0; bTxt = "布林收口（挤压）"; bNote = "波动收敛，常 preceding 大幅波动；只提示幅度，不提示方向"; }
+  if (nearLow && rv < 40) { bSig = 1; bTxt = "触下轨 + RSI 偏低"; bNote = "超跌组合，关注支撑反弹"; }
+  if (nearUp) { bSig = bSig === 1 ? 0 : -0.5; bTxt = nearUp && bSig === -0.5 ? "触上轨" : "下轨与上轨信号冲突"; bNote = "趋势中可沿上轨行走（walk the band），勿直接反手"; }
+  sigs.push({ name: "布林带(20,2)", val: close[i].toFixed(0), sig: bSig, txt: bTxt, note: bNote });
+
+  // OBV 趋势
+  const ob20 = sma(ob, 20);
+  const obSig = ob[i] > ob20[i] ? 0.5 : -0.5;
+  sigs.push({ name: "OBV 能量潮", val: ob20[i] != null ? (ob[i] > ob20[i] ? "上方" : "下方") : "--", sig: obSig, txt: obSig > 0 ? "买盘累积" : "卖盘释放", note: "OBV 高于其均值代表资金净流入倾向" });
+
+  // 成交量
+  const vAvg = vol.slice(-21, -1).reduce((a, x) => a + x, 0) / 20;
+  const vRatio = vol[i] / vAvg;
+  const upBar = close[i] > close[i - 1];
+  let vSig = 0, vTxt = "量能正常", vNote = "量比 " + vRatio.toFixed(2) + "×";
+  if (vRatio > 1.5) { vSig = upBar ? 1 : -1; vTxt = upBar ? "放量上涨 → 确认" : "放量下跌 → 警惕"; vNote = "突破/破位需放量确认，" + vRatio.toFixed(2) + " 倍均量"; }
+  else if (vRatio < 0.6) { vTxt = "缩量"; vNote = "缩量整理，突破可信度低"; }
+  sigs.push({ name: "成交量", val: vRatio.toFixed(2) + "×", sig: vSig, txt: vTxt, note: vNote });
+
+  // ATR 波动率
+  if (at[i]) {
+    sigs.push({ name: "ATR(14) 波动", val: (at[i] / close[i] * 100).toFixed(2) + "%", sig: 0, txt: "参考止损", note: "常用 1.5~2×ATR 作为止损距离" });
+  }
+
+  return { sigs, r, m, b, ma20, ma50, ob, at };
+}
+
+/* ================= 数据层：七所聚合（js/agg.js） ================= */
+let ITV = "1d";
+
+async function fetchData(sym) {
+  const statusEl = document.getElementById("status");
+  const base = sym.replace("USDT", "");
+  try {
+    statusEl.textContent = "多所合成 K 线中...";
+    const r = await AGG.klines(base, ITV, 300);
+    const data = r.candles.map(k => ({ t: k.t, open: k.o, high: k.h, low: k.l, close: k.c, vol: k.v }));
+    statusEl.textContent = `合成源: ${r.used.join(" + ")}${r.failed.length ? "（未连: " + r.failed.join("/") + "）" : ""} · ${data.length} 根`;
+    statusEl.className = "status ok";
+    markSource("多所合成K线", "✓ " + r.used.length + " 源");
+    return data;
+  } catch (e) {
+    statusEl.textContent = "各所 K 线均不可达（请检查代理）";
+    statusEl.className = "status err";
+    return null;
+  }
+}
+
+async function loadMarketPanel(base) {
+  const box = document.getElementById("marketSummary");
+  const tb = document.querySelector("#marketTable tbody");
+  try {
+    const { data, status } = await AGG.loadTickers();
+    const c = data[base];
+    if (!c) { box.textContent = "该币无聚合数据"; tb.innerHTML = ""; return; }
+    tb.innerHTML = c.detail.map(d => `
+      <tr><td>${d.ex}</td><td>${d.price >= 1000 ? d.price.toFixed(0) : d.price.toPrecision(6)}</td>
+      <td class="muted">$${(d.vol/1e8 >= 1 ? (d.vol/1e8).toFixed(2)+"亿" : (d.vol/1e4).toFixed(0)+"万")}</td>
+      <td class="${d.fund > 0.1 ? "sig-sell" : d.fund < -0.01 ? "sig-buy" : "muted"}">${d.fund != null ? d.fund.toFixed(4)+"%" : "—"}</td>
+      <td class="muted">${(d.vol / c.vol * 100).toFixed(0)}%</td></tr>`).join("");
+    const riskCls = c.risk >= 70 ? "sig-sell" : c.risk >= 50 ? "" : "sig-buy";
+    box.innerHTML = `<b>${c.base}</b> 合成价 <b>${c.price >= 1000 ? c.price.toLocaleString("en-US",{maximumFractionDigits:0}) : c.price.toPrecision(6)}</b>
+      · 全网24h <b>$${(c.vol/1e8).toFixed(2)}亿</b> · 覆盖 <b>${c.nEx}</b> 所<br>
+      头部占比 <b>${c.topShare.toFixed(0)}%</b>（${c.topEx}）· 二线占比 <b>${c.t2Share.toFixed(0)}%</b>
+      · 最大价格偏离 <b>${c.maxDev.toFixed(2)}%</b> · 费率 <b>${c.fund != null ? c.fund.toFixed(4)+"%" : "—"}</b>
+      · 操控风险 <b class="${riskCls}">${c.risk}</b>`;
+  } catch (e) {
+    box.textContent = "聚合行情不可达（交易所全部失败）";
+    tb.innerHTML = "";
+  }
+}
+function markSource(name, st) {
+  const tb = document.querySelector("#srcTable tbody");
+  let row = [...tb.rows].find(r => r.cells[0].textContent === name);
+  if (!row) { row = tb.insertRow(); row.insertCell().textContent = name; row.insertCell().textContent = "REST 公开接口"; }
+  row.cells[2].textContent = st;
+  row.cells[2].style.color = st.includes("✓") ? "var(--down)" : "var(--muted)";
+}
+
+/* ================= 绘图 ================= */
+function drawChart(c, calc) {
+  const cv = document.getElementById("chart");
+  const W = cv.clientWidth, H = 420;
+  cv.width = W * devicePixelRatio; cv.height = H * devicePixelRatio;
+  const ctx = cv.getContext("2d");
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  ctx.clearRect(0, 0, W, H);
+
+  const N = Math.min(120, c.close.length);
+  const s = c.close.length - N;
+  const priceH = 300, volH = 90, padL = 8, padR = 56;
+  const cw = (W - padL - padR) / N;
+
+  let lo = Infinity, hi = -Infinity;
+  for (let i = s; i < c.close.length; i++) {
+    if (calc.b.low[i] != null) lo = Math.min(lo, calc.b.low[i]);
+    if (calc.b.up[i] != null) hi = Math.max(hi, calc.b.up[i]);
+    lo = Math.min(lo, c.low[i]); hi = Math.max(hi, c.high[i]);
+  }
+  const pad = (hi - lo) * 0.05; lo -= pad; hi += pad;
+  const py = v => priceH - (v - lo) / (hi - lo) * priceH;
+  const maxV = Math.max(...c.vol.slice(s)) * 1.1;
+  const vy = v => priceH + 30 + volH - v / maxV * volH;
+
+  // 布林带填充
+  ctx.beginPath();
+  let started = false;
+  for (let i = s; i < c.close.length; i++) {
+    if (calc.b.up[i] == null) continue;
+    const x = padL + (i - s + 0.5) * cw;
+    started ? ctx.lineTo(x, py(calc.b.up[i])) : (ctx.moveTo(x, py(calc.b.up[i])), started = true);
+  }
+  for (let i = c.close.length - 1; i >= s; i--) {
+    if (calc.b.low[i] == null) continue;
+    ctx.lineTo(padL + (i - s + 0.5) * cw, py(calc.b.low[i]));
+  }
+  ctx.fillStyle = "rgba(88,166,255,0.08)"; ctx.fill();
+
+  // 网格与价格轴
+  ctx.strokeStyle = "#21262d"; ctx.fillStyle = "#8b949e"; ctx.font = "11px sans-serif";
+  for (let g = 0; g <= 4; g++) {
+    const v = lo + (hi - lo) * g / 4, y = py(v);
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+    ctx.fillText(v >= 1000 ? v.toFixed(0) : v.toFixed(2), W - padR + 6, y + 4);
+  }
+
+  // 布林轨道线
+  const drawLine = (arr, color, w = 1) => {
+    ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = w;
+    let st = false;
+    for (let i = s; i < c.close.length; i++) {
+      if (arr[i] == null) continue;
+      const x = padL + (i - s + 0.5) * cw;
+      st ? ctx.lineTo(x, py(arr[i])) : (ctx.moveTo(x, py(arr[i])), st = true);
+    }
+    ctx.stroke();
+  };
+  drawLine(calc.b.up, "#58a6ff55"); drawLine(calc.b.low, "#58a6ff55");
+  drawLine(calc.b.mid, "#d2992288");
+  drawLine(calc.ma20, "#d29922", 1.5); drawLine(calc.ma50, "#bc8cff", 1.5);
+
+  // K线（涨红跌绿）
+  for (let i = s; i < c.close.length; i++) {
+    const x = padL + (i - s + 0.5) * cw;
+    const up = c.close[i] >= c.open[i];
+    ctx.strokeStyle = ctx.fillStyle = up ? "#f85149" : "#3fb950";
+    ctx.beginPath(); ctx.moveTo(x, py(c.high[i])); ctx.lineTo(x, py(c.low[i])); ctx.stroke();
+    const yo = py(Math.max(c.open[i], c.close[i])), yc = py(Math.min(c.open[i], c.close[i]));
+    ctx.fillRect(x - cw * 0.3, yo, cw * 0.6, Math.max(yc - yo, 1));
+    // 成交量
+    ctx.fillStyle = up ? "rgba(248,81,73,0.45)" : "rgba(63,185,80,0.45)";
+    const vh = priceH + 30 + volH - vy(c.vol[i]);
+    ctx.fillRect(x - cw * 0.3, vy(c.vol[i]), cw * 0.6, vh);
+  }
+
+  // MACD 副图
+  const mH = 40, mBase = priceH + 30 + volH + 10;
+  let mAbs = 0;
+  for (let i = s; i < c.close.length; i++) if (calc.m.hist[i] != null) mAbs = Math.max(mAbs, Math.abs(calc.m.hist[i]));
+  if (mAbs > 0) {
+    ctx.fillStyle = "#8b949e"; ctx.font = "10px sans-serif";
+    ctx.fillText("MACD 柱状图", padL, mBase + 4);
+    for (let i = s; i < c.close.length; i++) {
+      if (calc.m.hist[i] == null) continue;
+      const x = padL + (i - s + 0.5) * cw;
+      const h = Math.abs(calc.m.hist[i]) / mAbs * mH;
+      ctx.fillStyle = calc.m.hist[i] > 0 ? "rgba(248,81,73,0.7)" : "rgba(63,185,80,0.7)";
+      if (calc.m.hist[i] > 0) ctx.fillRect(x - cw * 0.3, mBase + 14 + (mH - h), cw * 0.6, h);
+      else ctx.fillRect(x - cw * 0.3, mBase + 14, cw * 0.6, h);
+    }
+  }
+}
+
+/* ================= 渲染 ================= */
+let autoTimer = null;
+async function run() {
+  ITV = document.getElementById("interval").value;
+  const sym = document.getElementById("symbol").value;
+  document.getElementById("coinName").textContent = sym.replace("USDT", "/USDT");
+  loadMarketPanel(sym.replace("USDT", ""));
+  const data = await fetchData(sym);
+  if (!data) return;
+  const close = data.map(d => d.close), high = data.map(d => d.high), low = data.map(d => d.low), vol = data.map(d => d.vol);
+  const calc = buildSignals({ close, high, low, vol });
+  const i = close.length - 1;
+
+  // 价格与 24h 变化
+  const chg = (close[i] / close[i - (ITV === "1d" ? 1 : 24)] - 1) * 100;
+  const pe = document.getElementById("priceBig");
+  pe.textContent = "¥".repeat(0) + "$" + (close[i] >= 1000 ? close[i].toLocaleString("en-US", { maximumFractionDigits: 0 }) : close[i].toFixed(4));
+  pe.className = chg >= 0 ? "chg-up" : "chg-down";
+  const ce = document.getElementById("chg24");
+  ce.textContent = (chg >= 0 ? "▲ +" : "▼ ") + chg.toFixed(2) + "%";
+  ce.className = chg >= 0 ? "chg-up" : "chg-down";
+
+  // 信号表
+  const tb = document.getElementById("sigTable");
+  tb.innerHTML = "";
+  let score = 0;
+  for (const s of calc.sigs) {
+    score += s.sig;
+    const tr = tb.insertRow();
+    tr.insertCell().textContent = s.name;
+    tr.insertCell().textContent = s.val;
+    const sigCell = tr.insertCell();
+    sigCell.textContent = s.sig > 0 ? "▲ " + s.txt : s.sig < 0 ? "▼ " + s.txt : "— " + s.txt;
+    sigCell.className = s.sig > 0 ? "sig-buy" : s.sig < 0 ? "sig-sell" : "sig-neutral";
+    tr.insertCell().textContent = s.note;
+  }
+
+  // 评分
+  score = Math.max(-100, Math.min(100, score / calc.sigs.filter(s => s.sig !== 0).length * 100));
+  const sn = document.getElementById("scoreNum"), sl = document.getElementById("scoreLabel"), sf = document.getElementById("scoreFill");
+  sn.textContent = (score > 0 ? "+" : "") + Math.round(score);
+  sn.style.color = score > 15 ? "var(--up)" : score < -15 ? "var(--down)" : "var(--text)";
+  sl.textContent = score >= 40 ? "强烈看多" : score >= 15 ? "偏多" : score > -15 ? "中性 / 观望" : score > -40 ? "偏空" : "强烈看空";
+  sl.style.color = score >= 15 ? "var(--up)" : score <= -15 ? "var(--down)" : "var(--muted)";
+  const w = Math.abs(score) / 2;
+  sf.style.left = score >= 0 ? "50%" : (50 - w) + "%";
+  sf.style.width = w + "%";
+  sf.style.background = score >= 15 ? "var(--up)" : score <= -15 ? "var(--down)" : "var(--muted)";
+
+  // 交易计划
+  window._plan = { score, c: { close, high, low }, calc };
+  renderPlan();
+
+  drawChart({ close, high, low, vol }, calc);
+}
+
+/* ================= 交易计划（进场/止损/仓位） ================= */
+function renderPlan() {
+  const { score, c, calc } = window._plan;
+  const i = c.close.length - 1;
+  const px = c.close[i];
+  const atr = calc.at[i] || px * 0.03;
+  const hi10 = Math.max(...c.high.slice(-10)), lo10 = Math.min(...c.low.slice(-10));
+  const hi20 = Math.max(...c.high.slice(-20)), lo20 = Math.min(...c.low.slice(-20));
+  const ma20v = calc.ma20[i] || px;
+  const acct = Math.max(0, +document.getElementById("acct").value || 0);
+  const riskPct = Math.max(0.1, +document.getElementById("riskPct").value || 1);
+  const riskAmt = acct * riskPct / 100;
+  const box = document.getElementById("planBody");
+  const fmtP = v => v >= 1000 ? v.toLocaleString("en-US", { maximumFractionDigits: 0 }) : v.toPrecision(6);
+  const row = (name, entry, stop, dir) => {
+    const R = Math.abs(entry - stop);
+    if (R <= 0) return "";
+    const tp1 = dir > 0 ? entry + 1.5 * R : entry - 1.5 * R;
+    const tp2 = dir > 0 ? entry + 2.5 * R : entry - 2.5 * R;
+    const qty = riskAmt / R;
+    return `<tr><td>${name}</td><td>${fmtP(entry)}</td><td class="${dir > 0 ? "down" : "up"}">${fmtP(stop)}</td>` +
+      `<td class="muted">${(R / entry * 100).toFixed(2)}%</td>` +
+      `<td class="${dir > 0 ? "up" : "down"}">${fmtP(tp1)}</td><td class="${dir > 0 ? "up" : "down"}">${fmtP(tp2)}</td>` +
+      `<td>${qty.toPrecision(4)}</td><td class="muted">$${fmtB(qty * entry)}</td></tr>`;
+  };
+  const head = `<table style="margin-top:6px;"><thead><tr><th>进场方式</th><th>进场价</th><th>止损价</th><th>止损距离</th><th>目标1(1.5R)</th><th>目标2(2.5R)</th><th>仓位(币)</th><th>名义价值</th></tr></thead><tbody>`;
+  if (score >= 15) {
+    const sB = Math.min(lo10 - atr * 0.3, px - 2 * atr);
+    const eP = ma20v < px ? ma20v : px - atr;
+    const sP = Math.min(lo10 - atr * 0.3, eP - 2 * atr);
+    box.innerHTML = `<div><b class="chg-up">▲ 多头计划</b>（综合评分 +${Math.round(score)}）</div>` +
+      head + row("现价 / 突破进场", px, sB, 1) + row("回踩 MA20 进场", eP, sP, 1) + `</tbody></table>`;
+  } else if (score <= -15) {
+    const sB = Math.max(hi10 + atr * 0.3, px + 2 * atr);
+    const eP = ma20v > px ? ma20v : px + atr;
+    const sP = Math.max(hi10 + atr * 0.3, eP + 2 * atr);
+    box.innerHTML = `<div><b class="chg-down">▼ 空头计划</b>（综合评分 ${Math.round(score)}）</div>` +
+      head + row("现价 / 突破进场", px, sB, -1) + row("反弹 MA20 进场", eP, sP, -1) + `</tbody></table>`;
+  } else {
+    box.innerHTML = `<div><b>— 观望</b>（综合评分 ${Math.round(score)}，多空信号不明确，暂不出计划）</div>` +
+      `<div style="margin-top:8px;">关键位：近20根高点 <b>${fmtP(hi20)}</b>（有效上破 → 转多头评估）；近20根低点 <b>${fmtP(lo20)}</b>（有效下破 → 转空头评估）。刷新后等信号共振。</div>`;
+  }
+  box.insertAdjacentHTML("beforeend",
+    `<div style="margin-top:8px;">⚠️ 止损规则：取「近10根摆动低/高点（±0.3×ATR 缓冲）」与「现价 ± 2×ATR」中更保守者；目标按固定盈亏比 1.5R / 2.5R。机械规则仅供学习，不构成投资建议，请结合支撑阻力手动复核。</div>`);
+}
+
+document.getElementById("refresh").onclick = run;
+document.getElementById("symbol").onchange = run;
+document.getElementById("interval").onchange = run;
+document.getElementById("autoBtn").onclick = function () {
+  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; this.textContent = "▶ 自动刷新(30s)"; }
+  else { autoTimer = setInterval(run, 30000); this.textContent = "⏸ 停止自动刷新"; run(); }
+};
+["acct", "riskPct"].forEach(id => document.getElementById(id).oninput = () => { if (window._plan) renderPlan(); });
+window.addEventListener("resize", () => { if (window._lastData) run(); });
+run().then(() => {});
+</script>
+</body>
+</html>

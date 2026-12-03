@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>短线伏击 · 涨幅榜接力与回踩</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--border:#30363d;--text:#e6edf3;--muted:#8b949e;--up:#f85149;--down:#3fb950;--accent:#58a6ff;--warn:#d29922;--gold:#e3b341;--cyan:#39d2c0;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:16px;max-width:1400px;margin:0 auto;font-size:14px;}
+  h1{font-size:19px;margin-bottom:4px;}
+  .sub{color:var(--muted);font-size:12.5px;margin-bottom:12px;line-height:1.7;}
+  .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-bottom:12px;}
+  select,button{background:#21262d;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 12px;font-size:13px;cursor:pointer;}
+  button:hover,select:hover{border-color:var(--accent);}
+  .status{font-size:12.5px;color:var(--muted);margin-left:auto;}
+  .status.ok{color:var(--down);}.status.err{color:var(--up);}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:12px;}
+  .card h2{font-size:14px;color:var(--accent);margin-bottom:10px;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th,td{padding:6px 5px;border-bottom:1px solid #21262d;text-align:right;white-space:nowrap;}
+  th{color:var(--muted);font-weight:500;position:sticky;top:0;background:var(--panel);cursor:pointer;}
+  th:first-child,td:first-child{text-align:left;}
+  tr:hover td{background:#1c2129;}
+  .up{color:var(--up);}.down{color:var(--down);}.muted{color:var(--muted);}.gold{color:var(--gold);}.cyan{color:var(--cyan);}
+  .badge{display:inline-block;padding:1px 8px;border-radius:9px;font-size:11px;font-weight:600;}
+  .b-hot{background:rgba(227,179,65,.2);color:var(--gold);}
+  .b-watch{background:rgba(88,166,255,.15);color:var(--accent);}
+  .b-weak{background:rgba(139,148,158,.15);color:var(--muted);}
+  .b-none{background:rgba(63,185,80,.12);color:var(--down);}
+  .b-risk{background:rgba(248,81,73,.18);color:var(--up);}
+  .note{font-size:12px;color:var(--muted);line-height:1.8;}
+  .disclaimer{border-left:3px solid var(--warn);padding-left:10px;}
+  .flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;font-size:12.5px;}
+  .flow div{border-left:3px solid var(--cyan);padding:6px 10px;background:#1c2129;border-radius:0 6px 6px 0;}
+  .flow b{color:var(--cyan);}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  .tag{font-size:11px;padding:1px 6px;border-radius:5px;background:#21262d;color:var(--muted);margin-right:4px;}
+  @media (max-width:780px){.two{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+  <h1>⚡ 短线伏击 · 涨幅榜接力与回踩</h1>
+  <div class="sub">
+    不追榜单本身，只做<b class="gold">启动后 1-4 小时的第一次缩量回踩</b>（日内）或<b class="gold">大涨后 3-5 天的旗形整理再突破</b>（周线）。
+    核心三问：<b>启动多久了？杠杆结构健康吗？回踩缩量了吗？</b>涨红跌绿。
+  </div>
+
+  <div class="bar">
+    <label>模式
+      <select id="mode">
+        <option value="intra" selected>日内伏击（2-10小时）</option>
+        <option value="swing">一周波段（3-10天）</option>
+      </select>
+    </label>
+    <label>涨幅榜范围
+      <select id="topN"><option value="20">Top 20</option><option value="30" selected>Top 30</option><option value="50">Top 50</option></select>
+    </label>
+    <label>涨幅下限
+      <select id="minChg"><option value="10">10%</option><option value="15" selected>15%</option><option value="20">20%</option><option value="30">30%</option></select>
+    </label>
+    <button id="scan">🔍 扫描伏击机会</button>
+    <button id="autoBtn">▶ 自动(3min)</button>
+    <span id="status" class="status">就绪</span>
+  </div>
+
+  <div class="card">
+    <h2>📋 候选（按评分排序，点击行看详情）</h2>
+    <div style="overflow:auto;max-height:520px;">
+      <table id="mainTable">
+        <thead><tr>
+          <th data-k="symbol">币种</th><th data-k="chg">24h涨幅</th><th data-k="vol">成交额</th>
+          <th data-k="age">启动于</th><th data-k="pull">距高回撤</th><th data-k="shrink">回踩缩量</th>
+          <th data-k="oi">OI变化</th><th data-k="fund">费率</th><th data-k="nEx">跨所</th>
+          <th data-k="score">评分</th><th>计划（进·损·标·RR）</th>
+        </tr></thead>
+        <tbody id="rankBody"><tr><td colspan="11" class="muted" style="text-align:center;padding:16px;">点击「扫描伏击机会」</td></tr></tbody>
+      </table>
+    </div>
+    <div class="note" id="detailNote" style="margin-top:8px;"></div>
+  </div>
+
+  <div class="two">
+    <div class="card">
+      <h2>🎯 日内伏击：7 个必要条件</h2>
+      <div class="flow">
+        <div><b>① 启动时效 (25)</b> 首根「量≥1.8×前6根均量 且 涨≥4%」的1h K线距今 ≤4 小时，回撤 1%~9%。超过 6 小时=鱼尾行情，不碰。</div>
+        <div><b>② 回踩缩量 (20)</b> 最近 2 根 1h 均量 &lt; 突破 K 量的 50%，且价格站在 EMA20 上。缩量回踩=主力没跑。</div>
+        <div><b>③ OI 结构 (20)</b> 24h OI 增 &gt;8% + 价格涨 = 新资金真进场；OI 降而价格涨 = 空头回补，不做。OI 暴增 &gt;300% 且费率转正 = 拥挤，回避。</div>
+        <div><b>④ 费率 (10)</b> &lt;+0.06% 健康；负费率+OI暴增=空头挤压，只做回踩不做追高；&gt;0.1% 多头拥挤。</div>
+        <div><b>⑤ 跨所一致 (10)</b> ≥2 所且单所占比 &lt;60%。单所暴拉=庄家对倒，跳过。</div>
+        <div><b>⑥ 量能 (10)</b> 突破 K 量 2~8 倍均量最好；&gt;15 倍往往是高潮量，次日回落概率高。</div>
+        <div><b>⑦ 位置 (5)</b> 未跌破启动阳线中位，且距 24h 高 &lt;10%。</div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>📆 一周波段：旗形二次启动</h2>
+      <div class="flow">
+        <div><b>① 形态 (30)</b> 近 20 日涨 15%~60%（未翻倍），最近 3-5 日横盘，振幅 &lt;15%（旗形/箱体）。</div>
+        <div><b>② 量能收缩 (20)</b> 整理期均量 &lt; 主升段峰值的 35%。缩量整理=抛压耗尽。</div>
+        <div><b>③ OI 不减 (20)</b> 5 日 OI 变化 &gt;-5%。整理时持仓不降=多头没走。</div>
+        <div><b>④ 费率中性 (10)</b> &lt;+0.03%，最好微负（空头还在）。</div>
+        <div><b>⑤ 位置 (10)</b> 距 30 日高 -3%~-15%（贴近前高待突破），或已突破 &lt;5%。</div>
+        <div><b>⑥ 跨所 (10)</b> ≥2 所，非单所控盘。</div>
+      </div>
+      <div class="note" style="margin-top:8px;">入场只在<b>突破箱体上沿放量</b>时触发；提前埋箱体下沿容易被假突破洗掉。</div>
+    </div>
+  </div>
+
+  <div class="card disclaimer">
+    <h2>⚠️ 必须知道的失败模式</h2>
+    <div class="note">
+      <b>1. 涨幅榜是滞后信号</b>：你看到 +40% 时，早期筹码已在派发。真正能做的只有两种——刚启动 1-4h 的第一次回踩（日内）、大涨后横盘 3-5 天的旗形（周线）。其它时间点都是在给别人接盘。<br>
+      <b>2. 代币化股票会污染榜单</b>：NVDA/FLNC/MVLL/NVDU 这类是股票代币，跟美股盘前走、与币圈资金无关，本页已自动剔除。<br>
+      <b>3. 负费率逼空行情最诱人也最危险</b>：OI 一天翻几倍 + 负费率，涨得快跌得更快，只能做回踩、严格止损，不能扛单。<br>
+      <b>4. 流动性陷阱</b>：24h 成交额 &lt;$5M 的小币，滑点和插针足以打掉止损。本页对低流动性直接扣分。<br>
+      仅供学习参考，<b>不构成投资建议</b>。
+    </div>
+  </div>
+
+<script src="js/agg.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const fmt = v => v >= 1000 ? v.toLocaleString("en-US",{maximumFractionDigits:0}) : v >= 1 ? v.toFixed(3) : v.toPrecision(4);
+const fmtB = v => v >= 1e8 ? (v/1e8).toFixed(2)+"亿" : v >= 1e4 ? (v/1e4).toFixed(1)+"万" : v.toFixed(0);
+const pct = v => (v>0?"+":"") + v.toFixed(1) + "%";
+const cls = v => v > 0 ? "up" : v < 0 ? "down" : "muted";
+
+async function jget(url, ms = 12000) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(ms) });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+
+/* Gate 1h/1d K线（结构分析统一用单一主力所，避免合成失真） */
+async function gateK(base, itv, limit) {
+  const d = await jget(`https://api.gateio.ws/api/v4/futures/usdt/candlesticks?contract=${base}_USDT&interval=${itv}&limit=${limit}`);
+  return d.map(x => ({ t: +x.t*1000, o:+x.o, h:+x.h, l:+x.l, c:+x.c, v:+(x.sum||x.v||0) }));
+}
+/* OI 历史：Gate contract_stats（币安 OI 接口备用） */
+async function oiHist(base) {
+  try {
+    const s = await jget(`https://api.gateio.ws/api/v4/futures/usdt/contract_stats?contract=${base}_USDT&interval=1h&limit=48`);
+    const arr = s.filter(x => x.open_interest_usd).map(x => ({ t:+x.time*1000, oi:+x.open_interest_usd, top:x.top_lsr_size!=null?+x.top_lsr_size:null }));
+    if (arr.length > 12) {
+      const now = arr[arr.length-1].oi, d24 = arr[Math.max(0, arr.length-25)].oi, d6 = arr[Math.max(0, arr.length-7)].oi, d120 = arr[0].oi;
+      return { chg24: d24>0 ? (now/d24-1)*100 : null, chg6: d6>0 ? (now/d6-1)*100 : null, chgAll: d120>0 ? (now/d120-1)*100 : null,
+               usd: now, topLSR: arr[arr.length-1].top, src:"Gate" };
+    }
+  } catch(e) {}
+  try {
+    const d = await jget(`https://fapi.binance.com/futures/data/openInterestHist?symbol=${base}USDT&period=1h&limit=48`);
+    const arr = d.map(x => ({ oi:+x.sumOpenInterestValue })).filter(x => x.oi>0);
+    if (arr.length > 12) {
+      const now = arr[arr.length-1].oi, d24 = arr[Math.max(0,arr.length-25)].oi;
+      return { chg24: d24>0?(now/d24-1)*100:null, chg6:null, chgAll: (arr[0].oi>0?(now/arr[0].oi-1)*100:null), usd: now, topLSR:null, src:"币安" };
+    }
+  } catch(e) {}
+  return null;
+}
+
+const ema = (arr, n) => { const k = 2/(n+1); let e = arr[0]; for (let i=1;i<arr.length;i++) e = arr[i]*k + e*(1-k); return e; };
+const atr = (cs, n=14) => { const s = cs.slice(-n-1); let a = 0; for (let i=1;i<s.length;i++) a += Math.max(s[i].h-s[i].l, Math.abs(s[i].h-s[i-1].c), Math.abs(s[i].l-s[i-1].c)); return a/(s.length-1); };
+
+/* ============ 日内：启动后第一次缩量回踩 ============ */
+function analyzeIntra(c, h1, oi) {
+  const n = h1.length, price = c.price;
+  const cs = h1.map(k => k.c), vols = h1.map(k => k.v);
+  const hi24 = Math.max(...h1.slice(-24).map(k => k.h));
+  const e20 = ema(cs.slice(-60), 20);
+  // 找最近 24 根内**最新**一次“放量启动 K”（越新越可能是可做的第一波回踩）
+  let launch = -1;
+  for (let i = n-2; i >= Math.max(6, n-24); i--) {
+    const chg = (h1[i].c/h1[i-1].c - 1)*100;
+    const av = h1.slice(Math.max(0,i-6), i).reduce((a,k) => a+k.v, 0) / 6;
+    if (chg >= 4 && h1[i].v > av*1.8) { launch = i; break; }
+  }
+  const age = launch >= 0 ? n-1-launch : null;
+  const launchVol = launch >= 0 ? h1[launch].v : 0;
+  const launchLow = launch >= 0 ? h1[launch].l : null;
+  const pull = (hi24 - price)/hi24*100;
+  const recentVol = (vols[n-1] + vols[n-2])/2;
+  const shrink = launchVol > 0 ? recentVol/launchVol : null;
+  const volRatio = vols[n-1] / (vols.slice(-22,-2).reduce((a,x)=>a+x,0)/20);
+  const aboveEma = price >= e20;
+  const atr14 = atr(h1, 14);
+
+  let s = 0; const why = [];
+  // ① 启动时效 25
+  if (age == null) { why.push("24h内无清晰启动K"); }
+  else if (age <= 1 && pull >= 0.5 && pull <= 9) { s += 25; why.push(`启动${age}h·首次回踩`); }
+  else if (age <= 4 && pull <= 9) { s += 20; why.push(`启动${age}h`); }
+  else if (age <= 6 && pull <= 12) { s += 12; }
+  else if (age > 8) { s += 3; why.push("启动已超8h(鱼尾)"); }
+  else s += 6;
+  // ② 回踩缩量 20
+  if (shrink != null && shrink < 0.5 && aboveEma) { s += 20; why.push("缩量回踩·站EMA20"); }
+  else if (shrink != null && shrink < 0.7) { s += 12; if (aboveEma) why.push("回踩温和"); }
+  else if (shrink != null && shrink > 1.2) { why.push("回踩放量⚠"); }
+  else s += 5;
+  // ③ OI 结构 20
+  const oi24 = oi?.chg24;
+  if (oi24 != null) {
+    if (oi24 > 300 && (c.fund||0) > 0.03) { s += 3; why.push("OI暴增+费率转正(拥挤)"); }
+    else if (oi24 > 8 && oi24 < 300) { s += 20; why.push(`OI+${oi24.toFixed(0)}%新资金`); }
+    else if (oi24 > 0) { s += 12; }
+    else if (oi24 > -10) { s += 5; why.push("OI微降"); }
+    else { why.push("OI大幅下降(空头回补)"); }
+  }
+  // ④ 费率 10
+  const f = c.fund;
+  if (f != null) {
+    if (f < -0.01) { s += 10; why.push(`负费率${f.toFixed(3)}%(空头挤压)`); }
+    else if (f < 0.06) { s += 10; }
+    else if (f < 0.1) { s += 4; why.push("费率偏热"); }
+    else { why.push("费率过热⚠"); }
+  }
+  // ⑤ 跨所 10
+  if (c.nEx >= 3 && c.topShare < 60) { s += 10; why.push(`${c.nEx}所共振`); }
+  else if (c.nEx >= 2 && c.topShare < 75) { s += 6; }
+  else if (c.nEx < 2 || c.topShare >= 85) { why.push("单所控盘⚠"); }
+  else s += 3;
+  // ⑥ 量能 10
+  const vMult = launchVol > 0 ? launchVol / (h1.slice(Math.max(0,launch-6),launch).reduce((a,k)=>a+k.v,0)/6) : null;
+  if (vMult != null && vMult >= 2 && vMult <= 8) { s += 10; why.push(`突破量${vMult.toFixed(1)}×`); }
+  else if (vMult != null && vMult > 15) { s += 3; why.push("突破量过大(高潮)"); }
+  else s += 6;
+  // ⑦ 位置 5
+  if (launchLow != null && price > launchLow && pull < 10) s += 5;
+  // 流动性
+  if (c.vol < 5e6) { s -= 12; s = Math.min(s, 62); why.push("成交额<500万(滑点)"); }
+  else if (c.vol < 15e6) s -= 4;
+  // 启动过久 = 鱼尾，硬性限分
+  if (age == null) s = Math.min(s, 40);
+  else if (age > 12) s = Math.min(s, 36);
+  else if (age > 8) s = Math.min(s, 45);
+
+  // 计划
+  const entry = Math.min(price, Math.max(e20*1.005, price*0.97));  // 回踩 3% 或 EMA20（取更近的）
+  let stop = Math.max(launchLow != null ? launchLow*0.99 : 0, entry - 1.2*atr14);
+  stop = Math.max(stop, entry*0.94);                    // 风险上限 6%
+  if (stop >= entry*0.99) stop = entry*0.985;           // 保证止损在进场下方
+  const tp1 = hi24, tp2 = hi24 + (hi24 - (launchLow||price));
+  const rr = (tp1-entry)/Math.max(entry-stop, 1e-9);
+  return { symbol: c.base, chg: c.chg, vol: c.vol, price, age, pull, shrink, oi24, oi6: oi?.chg6,
+    oiUsd: oi?.usd, topLSR: oi?.topLSR, fund: f, nEx: c.nEx, topShare: c.topShare, topEx: c.topEx,
+    vMult, aboveEma, score: Math.max(0, Math.min(100, Math.round(s))), why, entry, stop, tp1, tp2, rr, mode:"intra" };
+}
+
+/* ============ 周线：旗形整理待突破 ============ */
+function analyzeSwing(c, d1, oi) {
+  const n = d1.length, price = c.price;
+  const cs = d1.map(k => k.c), vols = d1.map(k => k.v);
+  const chg20 = n >= 21 ? (cs[n-1]/cs[n-21]-1)*100 : null;
+  const last5 = d1.slice(-5);
+  const boxHigh = Math.max(...last5.map(k => k.h)), boxLow = Math.min(...last5.map(k => k.l));
+  const boxRange = (boxHigh-boxLow)/boxLow*100;
+  const volPeak = Math.max(...vols.slice(-20));
+  const volNow = vols.slice(-3).reduce((a,x)=>a+x,0)/3;
+  const shrink = volPeak > 0 ? volNow/volPeak : null;
+  const hi30 = Math.max(...d1.slice(-30).map(k => k.h));
+  const fromHigh = (hi30 - price)/hi30*100;
+  const breakout = price > boxHigh*0.995;
+  const atrD = atr(d1, 14);
+
+  let s = 0; const why = [];
+  if (chg20 == null) why.push("日线数据不足");
+  else if (chg20 >= 15 && chg20 <= 60) { s += 30; why.push(`20日${chg20.toFixed(0)}%未翻倍`); }
+  else if (chg20 > 60 && chg20 <= 100) { s += 18; why.push("涨幅偏大"); }
+  else if (chg20 < 15) { s += 8; why.push("涨幅不足(非强势)"); }
+  else { why.push("已翻倍(高位)"); }
+  if (shrink != null && shrink < 0.35) { s += 20; why.push(`整理缩量至峰值${(shrink*100).toFixed(0)}%`); }
+  else if (shrink != null && shrink < 0.55) { s += 12; }
+  else if (shrink != null && shrink > 0.9) { why.push("整理未缩量"); }
+  if (boxRange < 15) s += 10; else if (boxRange < 22) s += 5; else why.push("箱体过宽");
+  const oi5 = oi?.chgAll;
+  if (oi5 != null) {
+    if (oi5 > -5) { s += 20; why.push("持仓未流失"); }
+    else if (oi5 > -15) { s += 10; }
+    else why.push("持仓大幅流失⚠");
+  }
+  const f = c.fund;
+  if (f != null) { if (f < 0.03) s += 10; else if (f < 0.08) s += 4; else why.push("费率偏热⚠"); }
+  if (fromHigh <= 3) { s += 10; } else if (fromHigh <= 15) { s += 8; why.push(`距30日高${fromHigh.toFixed(0)}%`); } else if (fromHigh > 30) { why.push("远离前高"); }
+  if (c.nEx >= 2) s += 10; else why.push("单所⚠");
+  if (c.vol < 5e6) { s -= 12; why.push("成交额<500万"); } else if (c.vol < 15e6) s -= 4;
+  // 硬性边界：箱体过宽不是旗形；涨幅不在 15%~100% 不属“强势整理”
+  if (boxRange >= 25) { s -= 10; s = Math.min(s, 58); }
+  if (chg20 != null && (chg20 < 15 || chg20 > 100)) s = Math.min(s, 45);
+
+  const entry = boxHigh*1.005;
+  let stop = Math.max(boxLow*0.99, entry - 1.5*atrD);
+  stop = Math.max(stop, entry*0.88);
+  if (stop >= entry*0.99) stop = entry*0.985;
+  const tp1 = entry + (boxHigh-boxLow)*1.5, tp2 = entry + (boxHigh-boxLow)*2.5;
+  const rr = (tp1-entry)/Math.max(entry-stop, 1e-9);
+  return { symbol: c.base, chg: c.chg, vol: c.vol, price, chg20, boxHigh, boxLow, boxRange, shrink,
+    oi5, oiUsd: oi?.usd, fund: f, nEx: c.nEx, topShare: c.topShare, fromHigh, breakout,
+    score: Math.max(0, Math.min(100, Math.round(s))), why, entry, stop, tp1, tp2, rr, mode:"swing" };
+}
+
+/* ============ 扫描 ============ */
+let rows = [], sortKey = "score", sortDir = -1, scanning = false;
+
+async function scan() {
+  if (scanning) return; scanning = true;
+  const st = $("status"); st.className = "status"; st.textContent = "聚合七所合约行情…";
+  try {
+    const { data: agg, status } = await AGG.loadTickers(true);
+    if (!status.some(c => c.ok)) { st.textContent = "交易所全部不可达，请开代理"; st.className="status err"; scanning=false; return; }
+    const mode = $("mode").value, minChg = +$("minChg").value, topN = +$("topN").value;
+    const uni = Object.values(agg)
+      .filter(c => isFinite(c.chg) && c.chg >= minChg && c.vol >= 1e6)
+      .sort((a,b) => b.chg - a.chg).slice(0, topN);
+    if (!uni.length) { st.textContent = "没有满足涨幅条件的币（可调低涨幅下限）"; st.className="status err"; scanning=false; return; }
+
+    const out = []; let done = 0;
+    for (let i = 0; i < uni.length; i += 3) {
+      await Promise.all(uni.slice(i, i+3).map(async c => {
+        try {
+          const [h1, d1, oi] = await Promise.all([
+            gateK(c.base, "1h", 72).catch(() => AGG.klines(c.base, "1h", 72).then(r => r.candles).catch(() => [])),
+            gateK(c.base, "1d", 40).catch(() => []),
+            oiHist(c.base),
+          ]);
+          if (mode === "intra" && h1.length >= 30) out.push(analyzeIntra(c, h1, oi));
+          if (mode === "swing" && d1.length >= 25) out.push(analyzeSwing(c, d1, oi));
+        } catch(e) {}
+        done++; st.textContent = `分析 ${done}/${uni.length} · ${c.base}`;
+      }));
+      await new Promise(r => setTimeout(r, 120));
+    }
+    rows = out.sort((a,b) => b.score - a.score);
+    st.textContent = `完成 · ${out.length} 个候选 · ${mode==="intra" ? "日内模式" : "周线模式"}`;
+    st.className = "status ok";
+    render();
+  } catch(e) {
+    st.textContent = "失败：" + e.message; st.className = "status err";
+  }
+  scanning = false;
+}
+
+function badge(r) {
+  if (r.score >= 72) return `<span class="badge b-hot">${r.mode==="intra"?"日内伏击":"波段埋伏"}</span>`;
+  if (r.score >= 58) return `<span class="badge b-watch">可观察</span>`;
+  if (r.score >= 42) return `<span class="badge b-weak">弱</span>`;
+  return `<span class="badge b-risk">回避</span>`;
+}
+
+function render() {
+  rows.sort((a,b) => ((a[sortKey]??-999) > (b[sortKey]??-999) ? 1 : -1) * sortDir);
+  const tb = $("rankBody"); tb.innerHTML = "";
+  if (!rows.length) { tb.innerHTML = `<tr><td colspan="11" class="muted" style="text-align:center;padding:16px;">无结果，调低涨幅下限或换模式</td></tr>`; return; }
+  for (const r of rows) {
+    const tr = tb.insertRow();
+    const ageTxt = r.mode === "intra" ? (r.age == null ? "—" : r.age + "h前") : (r.chg20!=null ? "20日"+r.chg20.toFixed(0)+"%" : "—");
+    const shrinkTxt = r.shrink != null ? (r.shrink*100).toFixed(0)+"%" : "—";
+    const oiTxt = r.mode === "intra" ? (r.oi24!=null ? pct(r.oi24) : "—") : (r.oi5!=null ? pct(r.oi5) : "—");
+    const pullTxt = r.mode === "intra" ? (r.pull!=null ? "-"+r.pull.toFixed(1)+"%" : "—") : (r.fromHigh!=null ? "-"+r.fromHigh.toFixed(1)+"%" : "—");
+    const plan = r.rr >= 2
+      ? `进 ${fmt(r.entry)} · 损 <span class="down">${fmt(r.stop)}</span> · 标 <span class="up">${fmt(r.tp1)}</span> · RR ${r.rr.toFixed(1)}`
+      : `<span class="muted">RR ${r.rr.toFixed(1)} &lt;2 不做</span>`;
+    tr.innerHTML = `
+      <td><b>${r.symbol}</b><br><span class="muted" style="font-size:10.5px;">$${fmt(r.price)}</span></td>
+      <td class="up">+${r.chg.toFixed(1)}%</td>
+      <td class="muted">$${fmtB(r.vol)}</td>
+      <td class="${r.mode==="intra" && r.age!=null && r.age<=4 ? "gold":"muted"}">${ageTxt}</td>
+      <td class="${pullTxt!=="—" && parseFloat(pullTxt) > -12 ? "gold":"muted"}">${pullTxt}</td>
+      <td class="${r.shrink!=null && r.shrink<0.5 ? "gold":"muted"}">${shrinkTxt}</td>
+      <td class="${oiTxt.startsWith("+") ? "up":"down"}">${oiTxt}</td>
+      <td class="${r.fund!=null && r.fund<0 ? "gold": r.fund>0.1 ? "up":"muted"}">${r.fund!=null?r.fund.toFixed(3)+"%":"—"}</td>
+      <td class="${r.nEx>=3?"cyan":"muted"}">${r.nEx}所</td>
+      <td><b>${r.score}</b> ${badge(r)}</td>
+      <td style="text-align:left;max-width:250px;">${plan}<div class="muted" style="font-size:10.5px;margin-top:2px;">${r.why.join(" / ")}</div></td>`;
+    tr.style.cursor = "pointer";
+    tr.onclick = () => detail(r);
+  }
+}
+
+function detail(r) {
+  const base = `判定 <b>${badge(r)}</b> · 评分 ${r.score} · ${r.why.join("；") || "无明显特征"}`;
+  const extra = r.mode === "intra"
+    ? `｜启动 ${r.age==null?"—":r.age+"h 前"} · 回撤 ${r.pull?.toFixed(1)}% · 回踩量/突破量 ${r.shrink!=null?(r.shrink*100).toFixed(0)+"%":"—"} · 突破量 ${r.vMult!=null?r.vMult.toFixed(1)+"×":"—"} · OI 24h ${r.oi24!=null?pct(r.oi24):"—"} · OI 6h ${r.oi6!=null?pct(r.oi6):"—"} · 大户多空 ${r.topLSR!=null?r.topLSR.toFixed(2):"—"}`
+    : `｜箱体 ${fmt(r.boxLow)}~${fmt(r.boxHigh)}（宽 ${r.boxRange?.toFixed(1)}%）· 整理量/峰值 ${r.shrink!=null?(r.shrink*100).toFixed(0)+"%":"—"} · OI ${r.oi5!=null?pct(r.oi5):"—"} · 距30日高 ${r.fromHigh?.toFixed(1)}% · ${r.breakout?"已突破上沿":"待突破"}`;
+  $("detailNote").innerHTML = base + extra + `　→ 计划：进 ${fmt(r.entry)} / 损 ${fmt(r.stop)} / 目标 ${fmt(r.tp1)}（RR ${r.rr.toFixed(1)}）`;
+}
+
+document.querySelectorAll("#mainTable th").forEach(th => th.onclick = () => {
+  const k = th.dataset.k; if (!k) return;
+  sortDir = (sortKey === k) ? -sortDir : -1; sortKey = k; render();
+});
+
+$("scan").onclick = scan;
+let auto = null;
+$("autoBtn").onclick = function () {
+  if (auto) { clearInterval(auto); auto = null; this.textContent = "▶ 自动(3min)"; }
+  else { auto = setInterval(scan, 180000); this.textContent = "⏸ 停止自动"; scan(); }
+};
+$("mode").onchange = () => { sortKey = "score"; sortDir = -1; };
+</script>
+</body>
+</html>

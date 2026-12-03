@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>埋伏扫描器 · 七所合成量价找"还没涨但钱已到"</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--border:#30363d;--text:#e6edf3;--muted:#8b949e;--up:#f85149;--down:#3fb950;--accent:#58a6ff;--warn:#d29922;--gold:#e3b341;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:18px;max-width:1440px;margin:0 auto;font-size:14px;}
+  h1{font-size:20px;margin-bottom:4px;}
+  .sub{color:var(--muted);font-size:12.5px;margin-bottom:12px;line-height:1.6;}
+  .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-bottom:12px;}
+  select,button{background:#21262d;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 12px;font-size:13px;cursor:pointer;}
+  button:hover,select:hover{border-color:var(--accent);}
+  .status{font-size:12.5px;color:var(--muted);margin-left:auto;}
+  .status.ok{color:var(--down);}.status.err{color:var(--up);}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:12px;}
+  .card h2{font-size:14px;color:var(--accent);margin-bottom:10px;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th,td{padding:6px 5px;border-bottom:1px solid #21262d;text-align:right;white-space:nowrap;}
+  th{color:var(--muted);font-weight:500;position:sticky;top:0;background:var(--panel);cursor:pointer;}
+  th:first-child,td:first-child{text-align:left;}
+  tr:hover td{background:#1c2129;}
+  .up{color:var(--up);}.down{color:var(--down);}.muted{color:var(--muted);}.gold{color:var(--gold);}
+  .badge{display:inline-block;padding:1px 8px;border-radius:9px;font-size:11px;font-weight:600;}
+  .b-hot{background:rgba(227,179,65,.2);color:var(--gold);}
+  .b-watch{background:rgba(88,166,255,.15);color:var(--accent);}
+  .b-weak{background:rgba(139,148,158,.15);color:var(--muted);}
+  .b-none{background:rgba(63,185,80,.12);color:var(--down);}
+  .b-bad{background:rgba(248,81,73,.28);color:#ff7b72;border:1px solid rgba(248,81,73,.5);}
+  .b-warn{background:rgba(210,153,34,.2);color:var(--warn);border:1px solid rgba(210,153,34,.4);}
+  .row-dist td{background:rgba(248,81,73,.07);}
+  .b-momo{background:rgba(248,81,73,.25);color:var(--up);border:1px solid rgba(248,81,73,.5);}
+  .b-momow{background:rgba(210,153,34,.2);color:var(--warn);}
+  .tr-momo td{background:rgba(248,81,73,.08);}
+  .score{font-weight:700;}
+  .note{font-size:12px;color:var(--muted);line-height:1.8;}
+  .disclaimer{border-left:3px solid var(--warn);padding-left:10px;}
+  .flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;font-size:12.5px;}
+  .flow div{border-left:3px solid var(--gold);padding:6px 10px;background:#1c2129;border-radius:0 6px 6px 0;}
+  .flow b{color:var(--gold);}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;}
+  .chip{font-size:11.5px;padding:3px 9px;border-radius:10px;border:1px solid var(--border);color:var(--muted);}
+  .chip.ok{color:var(--down);border-color:rgba(63,185,80,.4);}
+  .chip.bad{color:var(--up);border-color:rgba(248,81,73,.35);}
+  /* ===== 触发看板 ===== */
+  .statline{display:flex;gap:8px;flex-wrap:wrap;font-size:12px;margin-bottom:10px;align-items:center;}
+  .statline .st{background:#1c2129;border:1px solid var(--border);border-radius:8px;padding:6px 10px;line-height:1.35;}
+  .statline .st b{font-size:17px;display:block;}
+  .statline .st.c1 b{color:#ff7b72;}.statline .st.c2 b{color:var(--gold);}.statline .st.c3 b{color:var(--accent);}
+  .trigwrap{overflow:auto;max-height:620px;}
+  #trigTable{min-width:1150px;}
+  #mainTable{min-width:1240px;}
+  #trigTable th{top:0;}
+  .dz{display:inline-block;min-width:50px;padding:2px 6px;border-radius:5px;font-weight:700;font-size:11.5px;font-variant-numeric:tabular-nums;}
+  .dz.crit{background:rgba(248,81,73,.2);color:#ff7b72;box-shadow:inset 0 0 0 1px rgba(248,81,73,.45);}
+  .dz.near{background:rgba(227,179,65,.14);color:var(--gold);}
+  .dz.far{color:var(--muted);font-weight:500;}
+  .dz.brk{background:rgba(63,185,80,.12);color:var(--down);font-weight:500;font-size:11px;}
+  .gA{color:#ff7b72;font-weight:700;font-size:12.5px;}
+  .gB{color:var(--gold);font-weight:700;}
+  .gC{color:var(--accent);font-weight:600;}
+  .gN{color:var(--muted);}
+  .tline{font-size:10px;color:var(--muted);}
+  .rowhot td{background:rgba(248,81,73,.055);}
+</style>
+</head>
+<body>
+  <h1>🕵️ 埋伏扫描器（七所合成）</h1>
+  <div class="sub">
+    价格与成交量取自<b>七所合成 K 线</b>（成交额加权），比单所更接近"全市场真实换手"。核心：<b class="gold">还没涨 + 量能已异动 + 净流入 + 波动挤压 + 持仓温和回升</b>。
+ 现价相对<b class="gold">庄家成本</b>（成交量分布筹码峰）的位置，直接告诉你主力是否还没拉。
+  </div>
+
+  <div class="bar">
+    <label>扫描范围
+      <select id="topN"><option value="20">全网 Top 20</option><option value="30" selected>Top 30</option><option value="60">Top 60</option><option value="100">Top 100（约40秒）</option><option value="200">Top 200（约90秒·覆盖OI预筛段）</option><option value="300" title="第300名成交额仅~14万美元，滑点/插针风险大，仅作地毯式排查">Top 300（2~3分钟·尾部流动性差）</option></select>
+    </label>
+    <label>选池
+      <select id="poolMode">
+        <option value="both" selected>双入口：成交额 + OI异动</option>
+        <option value="vol">仅成交额（原逻辑）</option>
+      </select>
+    </label>
+    <label>排除已启动(24h&gt;)
+      <select id="maxChg"><option value="3">3%</option><option value="5" selected>5%</option><option value="10">10%</option></select>
+    </label>
+    <label>成本窗口
+      <select id="costWin"><option value="1">1 日</option><option value="5">5 日</option><option value="7">7 日</option><option value="30">30 日</option><option value="60" selected>60 日</option><option value="90">90 日</option></select>
+    </label>
+    <label>成本位置
+      <select id="costFilter">
+        <option value="all" selected>不限</option>
+        <option value="near">贴近成本 -3%~+20%</option>
+        <option value="below">低于成本（庄家套牢）</option>
+        <option value="above">成本上方 20%~50%</option>
+        <option value="far">远离成本 &gt;50%</option>
+      </select>
+    </label>
+    <button id="scan">🔍 全网埋伏扫描</button>
+    <button id="autoBtn">▶ 启动自动</button>
+    <label>刷新间隔
+      <select id="autoIv" title="日线模型30秒级几乎无变化，60秒已足够及时；间隔越短API压力越大">
+        <option value="30">30 秒</option>
+        <option value="60" selected>60 秒</option>
+        <option value="120">120 秒</option>
+        <option value="180">180 秒</option>
+      </select>
+    </label>
+    <label title="仅对「新进入榜单且强信号」的币响铃，同一币只响一次；首次扫描建基线不响">🔊 响铃
+      <input type="checkbox" id="beepOn" style="vertical-align:-2px;" checked>
+    </label>
+    <label title="v51 双榜共振：埋伏页与妖币页各自独立扫描后，两边都 ≥55 分的币——两套模型（资金结构 vs 庄家画像）同时认可，信号更可靠。需对方页面已完成过扫描（30分钟内有效）">★ 双榜共振
+      <input type="checkbox" id="xOnly" style="vertical-align:-2px;">
+    </label>
+    <span id="status" class="status">就绪</span>
+  </div>
+
+  <div class="card">
+    <h2>🔌 数据覆盖</h2>
+    <div class="chips" id="chips"></div>
+    <div class="note" style="margin-bottom:8px;">若提示 <b>451 地区封锁</b>：当前出口 IP 所在国被该所禁止，需换节点国家（推荐 <b>土耳其 / 日本 / 中国台湾 / 阿联酋</b>）；<b>超时 / 不可达</b>多为节点不稳定或域名被墙（已自动尝试备用域名）。</div>
+    <div class="note">合成 K 线 = 币安 + OKX + Bybit + Gate 的 OHLC 按成交额加权；行情与成交额另含 Bitget / MEXC / KuCoin。</div>
+  </div>
+
+  <div class="card" id="strongCard" style="display:none;border-color:rgba(248,81,73,.55);">
+    <h2 style="color:var(--up);">🔥 强势延续（首日涨完 · 次日续爆 · 5日净量≥0.85 的高质量动量币）</h2>
+    <div style="overflow:auto;max-height:400px;">
+      <table id="strongTable">
+        <thead><tr>
+          <th>币种</th><th>现价</th><th>24h</th><th>量比</th><th>5日净量</th><th>OI 24h</th><th>费率</th>
+          <th>深蹲洗盘</th><th>派发风险</th><th>延续分</th><th>评级</th><th>依据</th>
+        </tr></thead>
+        <tbody id="strongBody"></tbody>
+      </table>
+    </div>
+    <div class="note" style="margin-top:8px;">
+      <b>为什么单列</b>：复盘发现今日爆发的币昨晚 <b>8/12 被「已启动」封顶 40 分</b>，主榜与动量区都无法区分质量——这一层专收「已启动 + 5日单边净流入≥0.85」的币，用<b>延续分</b>重新排序（首日涨完、次日继续爆的高赔率形态）。
+      <b>延续分</b>：净量≥0.95 +40 / ≥0.85 +34 · 深蹲洗盘收复 +18 · 追涨分×0.25 · <b>首日涨10~40%未透支 +12 / &gt;70%透支 −8 / &gt;100% −18</b> · <b>30日累计涨&gt;80% −12 / &gt;150% −25</b>（EVAA 连涨4日+97%后单日−64%崩盘，累计透支比单日更危险）· 放量配合 +6~10 · 台阶延续 +6 · 费率过热 −10 · 派发≥25 否决封顶30。
+      <b>✅ 优先 ≥70 · 观察 ≥55 · &lt;55 谨慎</b>。仍是追涨：仓位 ≤ 潜伏一半、止损 −10% 硬单，连涨 2 天以上优先等回踩。
+    </div>
+  </div>
+
+  <div class="card" id="momoCard" style="display:none;border-color:rgba(248,81,73,.4);">
+    <h2 style="color:var(--up);">🚀 动量追踪（已启动币重新评分 · 追涨专用，风险高于潜伏）</h2>
+    <div style="overflow:auto;max-height:400px;">
+      <table id="momoTable">
+        <thead><tr>
+          <th>币种</th><th>现价</th><th>24h</th><th>量比</th><th>OI 24h</th><th>费率</th><th>空间</th>
+          <th>派发风险</th><th>追涨分</th><th>评级</th><th>依据</th>
+        </tr></thead>
+        <tbody id="momoBody"></tbody>
+      </table>
+    </div>
+    <div class="note" style="margin-top:8px;">
+      <b>追涨分</b>（0~100，独立于潜伏分）：动量强度 24h涨10~40% 满分、&gt;100% 透支扣 · 放量上涨 +20 / 无量空涨 −10 · OI 同步进场 +15 / OI 撤却价涨(轧空) −15 · <b>突破20日高 +15</b> · 费率冷 +5 / 过热 −15 · 派发≥25 直接判死。
+      <b>🚀 可追 ≥70 · 观察 ≥55 · 放弃 &lt;55</b>。追涨仓位 ≤ 潜伏仓位一半，止损 −10% 硬单；已连涨 2 天以上的 RR 极差，优先等回踩。
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">⏰ 即将触发看板 · 1h / 4h / 日线 三档倒计时
+      <span class="muted" style="font-weight:400;font-size:11.5px;">突破线 = 该周期近 N 根「收盘价」最高值（收盘站上才算触发，过滤影线假突破）</span>
+      <button id="copyTrig" style="margin-left:auto;font-size:11.5px;padding:4px 10px;">📋 复制表格</button>
+    </h2>
+    <div class="statline" id="trigStat"><span class="st">扫描后自动测算：距线 ≤2%（1h）/ ≤6%（4h）/ ≤12%（日线）记为「即将触发」</span></div>
+    <div class="trigwrap">
+      <table id="trigTable">
+        <thead><tr>
+          <th>标的</th><th>评级</th><th>现价</th><th>24h</th><th>评分</th>
+          <th>距 1h 线<div class="tline">近24小时·阈值2%</div></th>
+          <th>距 4h 线<div class="tline">近3天·阈值6%</div></th>
+          <th>距日线<div class="tline">近20日·阈值12%</div></th>
+          <th>量能状态（最紧窗口）</th><th>到30日高</th><th>突破计划（触发后）</th>
+        </tr></thead>
+        <tbody id="trigBody"><tr><td colspan="11" class="muted" style="text-align:center;padding:16px;">先点上方「🔍 全网埋伏扫描」，完成后自动测算三档触发距离</td></tr></tbody>
+      </table>
+    </div>
+    <div class="note" style="margin-top:8px;">
+      距离为负=现价已站上该线（标「已破」）。<b>1h 线</b>=近 24 小时收盘高，<b>4h 线</b>=近 3 天收盘高，<b>日线</b>=近 20 日收盘高。
+      「贴线 N」= 连续 N 根 K 收盘都待在阈值以内仍未突破，贴越久越临近变盘，也越可能变成假突破（量能跟不上就降级）。
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>📋 埋伏候选排名（点击表头排序）</h2>
+    <div style="overflow:auto;max-height:540px;">
+      <table id="mainTable">
+        <thead><tr>
+          <th data-k="base">币种</th><th data-k="price">合成价</th><th data-k="chg">24h</th>
+          <th data-k="upside">距30日高</th><th data-k="volRatio">量比</th><th data-k="netVol">5日净量</th>
+          <th data-k="bwPct">挤压</th><th data-k="oi24" title="24h 持仓量变化：OI 先增而价格没动 = 新资金在建仓。悬停看 5 日变化">OI 24h</th><th data-k="dir" title="主力方向四象限：OI增+价涨=多头进场🟢 / OI增+价跌=空头进场🔴 / OI减+价涨=空头减仓🟡(轧空燃料) / OI减+价跌=多头减仓🔴(多杀多)。悬停看大户仓位多空比及其24h变化">主力方向</th><th data-k="fund">费率</th>
+          <th data-k="t2Share">二线占比</th><th data-k="maxDev">价格偏离</th>
+          <th data-k="costDev">庄家成本</th>
+          <th data-k="hvDev" title="巨量K线(量≥2.2倍均量)最低价：倍量阳底=二波起点，巨量阴低=衰竭支撑(高量不破/倍量不穿)。跌破=结构失效">巨量底</th>
+          <th data-k="betaCorr" title="与BTC 30日日收益率的相关系数：越高越跟大盘走。大盘贴地阴跌时，高相关币会被扣分(β折扣)">β相关</th>
+          <th data-k="dist" title="派发/出货风险分：高位OI滞留、放量下跌、净量正价跌、连续阴跌、巨量底破等。≥25 分数强制封顶35">派发风险</th>
+          <th data-k="score">评分</th><th>计划（进场 · 止损 · 目标）</th>
+        </tr></thead>
+        <tbody id="rankBody"><tr><td colspan="14" class="muted" style="text-align:center;padding:20px;">点击「全网埋伏扫描」</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+    <div class="card">
+      <h2>🧠 评分构成（满分100）</h2>
+      <div class="flow">
+        <div><b>横盘未涨 (15)</b> 24h 在 -2%~+3%，未脱离成本区</div>
+        <div><b>低位空间 (20)</b> 距 30 日高 ≥15%。<b class="gold">v44</b>：30日已涨&gt;35% 的高位币空间分折半（≥30% 只给10、≥15% 只给8）——避免与"高位横盘只给5分"自相矛盾（冲高回落横盘的 BLESS 类币）</div>
+        <div><b>量能异动 (25)</b> <b>滚动 24h 成交额</b>（今日已进行量 + 昨日剩余时段按 UTC 已过小时回补）≥20 日均量 1.5 倍而价未涨。用滚动口径而非「当日 K 线」，避免每天 8:00 日线换日后当日量只剩 1 小时造成的虚假缩量</div>
+        <div><b>净流入 (15)</b> 5 日带符号成交量占比 &gt;0.1</div>
+        <div><b>波动挤压 (10)</b> 布林带宽处近端低分位</div>
+        <div><b>止盈（ATR 自适应分段）</b> 第一目标 = 现价+2.5×ATR（下限6%）；距30日高 ≤20% 时直接用30日高（可达目标）。30日高距现价 &gt;20% 属"遥远套牢盘"（历史回测 32 次类似情形 60 天内收复仅 3%、中位数 &gt;61 天），继续用它会产生"要涨 34% 才止盈"的虚假高RR——BTC 案例止盈从 81200 修正到 ≈68000、RR 从虚高 6.6 修正到 2.4。第二目标(30日高)悬停"目"价可见，理由栏 ⚡ 标记已缩短</div>
+        <div><b>OI 回升 (10)</b> 5 日增 0~8%，未过热</div>
+        <div><b>跨所结构 (5)</b> 二线所占比高但价差小 = 局部控盘吸筹</div>
+        <div><b>大盘β折扣 (0~−10)</b> 自动拉 BTC 日线判断大盘状态：距30日低 &lt;5% 且缩量 &lt;0.8x 且5日下跌 = 危险阴跌（与 BTC 相关 ≥0.7 的币 −10）；贴地 &lt;8%，或 5~12% 且 5日下跌 = 大盘弱势（β≥0.75 −5）；大盘正常不扣。「β相关」列 = 与 BTC 30日收益率相关系数，DOGE 这类高联动币在弱市里高分也要打折，独立行情的币不受影响</div>
+        <div><b>阴跌陷阱 (v40 封顶58)</b> 回测发现"高分+5日趋势向下"是最差组合（3日 −0.9%/胜率44%，横盘组 +0.58%/51%）：5日跌≥3% 或 近5日≥4阴 的高分币 → 吸筹分封顶 58 并标「阴跌未止⚠等止跌」，出现放量阳线后自然解除。EUL/VANA 式"榜一阴跌"由此压制</div>
+        <div><b>霸榜失效 (v40 −12)</b> 同一币高分(≥60)挂榜≥30分钟而价格反跌>5% → 判定本轮判断失效 −12 并标注；价格收复 +2% 自动重置计时。防"一晚上都在第一但越走越低"</div>
+        <div><b>阶梯爬升 (4~12)</b> 爆发前常有几次温和拉涨：近5日≥3阳、5日累计涨5~35%、回调不破前低、3天以上放量阳线 → 量价齐缓涨 +12 / 仅缓涨吸筹 +8；5日涨35~60% 加速段 +4。追涨分同样识别"5日台阶上行"</div>
+        <div><b>深蹲反转 (派发减半/+6)</b> 近10日最大回撤≥25% 且已收复60%以上、OI回升 → 判定洗盘（真派发反弹不过前高+OI持续降），派发风险减半。EVAA/FIGHT 式"腰斩再创新高"的洗盘不再一刀切标派发</div>
+        <div><b>对倒检测 (派发+8)</b> 巨量(≥3x)价涨但 OI 24h几乎未增(&lt;2%) → 疑似左手倒右手换手——纯对倒不产生新持仓，真实吸筹必伴随 OI 回升</div>
+        <div><b>主力方向 (大户持仓 ±6)</b> OI 四象限判方向：OI增+价涨=多头进场🟢、OI增+价跌=空头进场🔴、OI减+价涨=空头减仓🟡(轧空燃料)、OI减+价跌=多头减仓🔴(多杀多)；<b>v52 方向拉锯滞回：OI剧增而 24h 涨跌在 ±0.5% 内 → 判「OI剧增·方向拉锯」🟡 而非随过零翻转</b>——OI 数倍增而价格钉死 = 多空对赌盘（费率极端+单边爆仓佐证），撤销OI建仓分+派发+15+追涨−8，等放量选向再动，防止分数在 100↔35 之间随窗口锯齿跳变；Gate 大户仓位多空比 24h +10% 且 OI 未降 → +6「大户加多」，−10% 且价涨 → 派发+6「上涨无主力」。悬停主力方向列看大户仓位比</div>
+        <div><b>派发否决 (0~+25风险分)</b> 只堆吸筹信号会漏掉出货：<b>空头进场（OI增+价跌=新资金开空）+20 且撤销OI建仓分、深蹲反转豁免失效</b>、高位OI滞留+价跌 +14、放量下跌 +12、净量正价跌(对倒) +10、30日涨超60% +12、连续阴跌 +8、巨量底破 +10。风险≥25 分数强制封顶35并标"派发⚠"，≥15 扣15——高分但仍在跌的币会在这里现形</div>
+        <div><b>猎杀检测 (±8) (v45)</b> 直读 Gate 爆仓数据与散户多空比，识别"庄家打谁止损"：<b>猎多洗盘</b> = 近24h多单爆仓占比≥70% + 散户账户多空比≥1.4（多头拥挤）+ OI未大幅撤离 → 下杀打的是散户多单止损而非出货，吸筹 +8 并豁免"放量下跌"派发；<b>轧空燃料</b> = 空单爆仓占比≥70% + 散户空头拥挤（账户比≤0.85 或费率&lt;-0.02%）+ 价未跌 → +8，追涨分豁免"轧空不可持续"改为"轧空收割"。BTC/ETH/SOL 120h 实测：插针小时多爆占比 73~100%，散户越拥挤猎杀越狠</div>
+        <div><b>巨量底 (±10)</b> 高量不破/倍量不穿：近30日量≥2.2倍均量的K线最低价，贴近(0~10%) +8，跌破 −10。倍量阳底=二波起点，巨量阴低=衰竭支撑；"1358拉盘日"无统计效力，仅作日历提示</div>
+        <div><b>庄家成本 (±12)</b> 筹码峰(POC)+VWAP 合成成本：现价贴近成本 +12（主力还没拉），远离 −10，跌破 −6。窗口可选 1/5/7 日（短线）或 30/60/90 日，短窗口阈值自动收缩。总分封顶 100</div>
+      </div>
+    </div>
+    <div class="card disclaimer">
+      <h2>⚠️ 规则与风险</h2>
+      <div class="note">
+        计划：<b>v46 猎杀感知</b>——现价贴近庄家成本(−5%~+6%) → 标「进」现价即可；否则给<b>等回踩挂单价</b>（巨量底+3% / 现价−1.5×ATR / 成本上方，取最高可用），等价格回庄家建仓区再接，不追现价。<b>止损</b> = 结构位（10日低/成本下沿/巨量底）vs <b>10日最深针尖+0.5%缓冲</b> 取更深者（抗猎杀扫损）；单笔风险&gt;15% 显示「仓位×系数」缩仓而非放宽止损。目标=30日高（过远时按2.5×ATR缩短），RR&lt;2 标放弃。<b>v47 二波观察</b>：首波爆拉后回撤25~60%+贴庄家成本±12%=黄金坑（回撤中位49%），回调第1天别急着接（急调型12~24h/深调型4~12天），启动高发北京08~20点（88%）；启动确认=单日涨≥8%+放量2倍+破5日高——确认前只挂单（🔷标签），确认后追涨分+12（🚀标签）。<b>v50 死水折扣</b>：成交额&lt;$1M 的币贴成本分减半，且 ≥60 分须有资金动作证据（OI/净量/大户/巨量/阶梯），否则封顶58——扩大扫描池后"高分暴增"主要来自尾部死水币的假信号。<b>v51 双榜共振</b>：勾选「★ 双榜共振」只显示两边都 ≥55 分的同币（妖币页 30 分钟内扫描有效），币名旁显示对方分数——两套独立模型同时认可，准确率最高。<br>
+        <b>庄家成本</b> = 窗口内成交量分布筹码峰 ×0.65 + 区间 VWAP ×0.35；悬停成本列可见成本区与筹码集中度，并附 1/5/7/30/60/90 日六档成本对比。<b>成本窗口</b>：1/5/7 日 = 短线资金成本——现价贴近 = 短线回踩到位，上方 8~15% = 动量延续。回测提示：贴近短线成本无稳定超额收益、站上方 8~15% 动量略优，短窗口仅作短线位置参考。<br>
+        <b>高分 ≠ 买入时机</b>：评分衡量的是"吸筹信号强度"，不是"现在该买"。高分但派发风险≥15、或现价仍在触发线下方，都只能观察——等站上触发线再介入。<br>吸筹可能持续数周或失败，横盘后也可能向下变盘；小币"低位放量"也可能是出货（净量转负会标 ⚠）。<b>仅供学习，不构成投资建议</b>。
+      </div>
+    </div>
+  </div>
+
+<script src="js/agg.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const fmt = v => v >= 1000 ? v.toLocaleString("en-US",{maximumFractionDigits:0}) : v >= 1 ? v.toFixed(4) : v.toPrecision(4);
+const cls = v => v > 0 ? "up" : v < 0 ? "down" : "muted";
+const pct = v => (v>0?"+":"") + v.toFixed(2) + "%";
+
+async function jget(url, ms = 8000) {
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), ms);
+  try { const r = await fetch(url, { signal: ctrl.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); }
+  finally { clearTimeout(t); }
+}
+
+/* OI 5日：多所竞速（谁先返回用谁），避免逐个超时空等 */
+async function fetchOI(base) {
+  const gate = jget(`https://api.gateio.ws/api/v4/futures/usdt/contract_stats?contract=${base}_USDT&interval=1h&limit=121`, 8000)
+    .then(d => {
+      const o = (d || []).map(x => +x.open_interest_usd || 0).filter(v => v > 0);
+      if (o.length < 25) return Promise.reject(0);
+      /* v39：同一响应里的 top_lsr_size = Gate 大户仓位多空比（大户持仓/散户持仓），顺带提取，零额外请求 */
+      const t = (d || []).map(x => +x.top_lsr_size || 0).filter(v => v > 0);
+      /* v45 猎杀数据：lsr_account=散户账户多空比（≠top_大户口径），long/short_liq_usd=多/空单爆仓USD（近24h求和） */
+      const la = (d || []).map(x => +x.lsr_account || 0).filter(v => v > 0);
+      const hL = (d || []).slice(-24).reduce((a, x) => a + (+x.long_liq_usd_new || +x.long_liq_usd || 0), 0);
+      const hS = (d || []).slice(-24).reduce((a, x) => a + (+x.short_liq_usd_new || +x.short_liq_usd || 0), 0);
+      return { o24: (o[o.length-1] / o[Math.max(0, o.length-25)] - 1) * 100,
+               o5: o.length >= 120 ? (o[o.length-1] / o[0] - 1) * 100 : null,
+               topPos: t.length ? t[t.length-1] : null,
+               topPosChg: t.length >= 25 ? (t[t.length-1] / t[t.length-25] - 1) * 100 : null,
+               lsrAcc: la.length ? la[la.length-1] : null, huntL24: hL, huntS24: hS };
+    });
+  const bin = jget(`https://fapi.binance.com/futures/data/openInterestHist?symbol=${base}USDT&period=1h&limit=25`, 6000)
+    .then(d => (!d || d.length < 2) ? Promise.reject(0)
+      : { o24: (+d[d.length-1].sumOpenInterest / +d[0].sumOpenInterest - 1) * 100, o5: null });
+  try { return await Promise.any([gate, bin]); } catch (e) { return null; }
+}
+
+function analyze(c, kl, oi) {
+  const cs = kl.map(k => k.c), hs = kl.map(k => k.h), ls = kl.map(k => k.l), vs = kl.map(k => k.v);
+  const n = cs.length;
+  const oi24 = oi ? oi.o24 : null, oi5 = oi ? oi.o5 : null;
+  /* 主力方向四象限（v39）：OI 与价格同向 = 主动开仓（真进攻），反向 = 平仓离场。
+     OI增+价涨=多头进场 / OI增+价跌=空头进场 / OI减+价涨=空头减仓(轧空燃料) / OI减+价跌=多头减仓(多杀多) */
+  const topPos = oi ? oi.topPos : null, topPosChg = oi ? oi.topPosChg : null;
+  const chg24 = c.chg || 0;
+  let dir = null, dirCls = "muted", dirShake = false;
+  const absOI = oi24 != null ? Math.abs(oi24) : 0;
+  /* v41 滞回：|OI24|≥8% 才给明确方向；3~8% 属临界带标「OI临界」防来回翻转；
+     |OI24|>100% 属剧震（爆炒/爆仓拉锯），提示标签可能随24h窗口滑动而翻转 */
+  if (oi24 != null && absOI >= 8) {
+    /* v52 滞回：|chg24|<0.5% 时 24h 涨跌在 0 附近抖动，四象限不该来回翻转——判「方向拉锯」 */
+    if (oi24 > 0 && Math.abs(chg24) < 0.5) { dir = "OI剧增·方向拉锯"; dirCls = "gold"; }
+    else if (oi24 > 0 && chg24 >= 0) { dir = "多头进场"; dirCls = "up"; }
+    else if (oi24 > 0) { dir = "空头进场"; dirCls = "down"; }
+    else if (chg24 >= 0) { dir = "空头减仓"; dirCls = "gold"; }
+    else { dir = "多头减仓"; dirCls = "down"; }
+    dirShake = absOI > 100;
+  } else if (oi24 != null && absOI >= 3) {
+    dir = "OI临界"; dirCls = "gold";
+  }
+  const hi30 = Math.max(...hs.slice(-30)), lo10 = Math.min(...ls.slice(-10));
+  const upside = (hi30 / c.price - 1) * 100;
+  const vAvg = vs.slice(-21, -1).reduce((a,x) => a+x, 0) / 20;
+  /* v42 滚动24h量能：日线最后一根是进行中的K线，8点换日后只剩1小时量 → 量比假性归零（放量+25变缩量+3）。
+     用「今日已进行量 + 昨日剩余时段量(按UTC已过小时线性回补)」合成连续24h量，换日前后分数不跳变 */
+  const _now = new Date();
+  const _eh = _now.getUTCHours() + _now.getUTCMinutes()/60 + _now.getUTCSeconds()/3600;
+  const v24 = vs[n-1] + (n >= 2 ? vs[n-2] * Math.max(0, 1 - _eh/24) : 0);
+  const volRatio = vAvg > 0 ? v24 / vAvg : 0;
+  let net = 0, tot = 0;
+  for (let i = n-5; i < n-1; i++) { net += Math.sign(cs[i]-cs[i-1]) * vs[i]; tot += vs[i]; }
+  /* 最后一根用滚动24h涨跌方向(c.chg) + 合成24h量，避免换日后用「今开→现价」的小K线让净量翻转 */
+  net += Math.sign(c.chg || 0) * v24; tot += v24;
+  const netVol = tot > 0 ? net / tot : 0;
+
+  let bwPct = null;
+  if (n >= 26) {
+    const bws = [];
+    for (let i = 19; i < n; i++) {
+      const w = cs.slice(i-19, i+1), m = w.reduce((a,x)=>a+x,0)/20;
+      const sd = Math.sqrt(w.reduce((a,x)=>a+(x-m)**2,0)/20);
+      bws.push(4*sd/m*100);
+    }
+    const cur = bws[bws.length-1];
+    bwPct = Math.round(bws.filter(b => b < cur).length / bws.length * 100);
+  }
+
+  /* 位置与趋势：用于派发检测——upside 只看相对30日高，会把"高位横盘"误判成低位横盘 */
+  const chg = c.chg || 0;
+  const chg30 = n >= 31 ? (c.price / cs[n - 31] - 1) * 100 : null;
+  const chg5 = n >= 6 ? (c.price / cs[n - 6] - 1) * 100 : null;
+  let red5 = 0; for (let i = n - 5; i < n; i++) if (cs[i] < cs[i - 1]) red5++;
+  const highPos = chg30 != null && chg30 > 35;
+
+  let s = 0; const why = [];
+  /* 源头堵漏①：高位横盘 ≠ 吸筹横盘，只给 5 分（原来 15 分） */
+  if (chg >= -2 && chg <= 3) {
+    if (!highPos) { s += 15; why.push("横盘未涨"); }
+    else { s += 5; why.push(`高位横盘(30日+${chg30.toFixed(0)}%)`); }
+  }
+  else if (chg > -5 && chg <= 5) { s += 10; }
+  /* v44 修复"高位横盘 vs 空间分"自相矛盾：chg30>35 的高位币距30日高虽远，但已累计大涨，
+     横盘只给5分却拿空间20分打架——高位时空间分折半（ BLESS 类冲高回落币不再自相矛盾） */
+  if (upside >= 30) { s += highPos ? 10 : 20; why.push(highPos ? "空间≥30%·高位折半" : "空间≥30%"); }
+  else if (upside >= 15) { s += highPos ? 8 : 15; why.push(highPos ? "空间≥15%·高位折半" : "空间≥15%"); }
+  else if (upside >= 8) { s += highPos ? 5 : 10; }
+  /* 源头堵漏②：放量必须配合上涨/横盘才算吸筹；放量下跌是出货，这里不给分（交给派发检测扣分） */
+  const downVol = chg < -2 && volRatio >= 1.2;
+  if (!downVol && volRatio >= 2) { s += 25; why.push("放量" + volRatio.toFixed(1) + "倍"); }
+  else if (!downVol && volRatio >= 1.5) { s += 20; why.push("量能启动"); }
+  else if (!downVol && volRatio >= 1.2) { s += 12; }
+  else if (volRatio < 0.7) { s += 3; why.push("缩量"); }
+  else if (downVol) why.push(`放量${volRatio.toFixed(1)}倍下跌⚠`);
+  if (netVol >= 0.25) { s += 15; why.push("强净流入"); }
+  else if (netVol >= 0.1) { s += 10; why.push("温和吸筹"); }
+  else if (netVol >= 0.03) { s += 6; }
+  else if (netVol <= -0.1) { why.push("净流出⚠"); }
+  if (bwPct != null && bwPct <= 25) { s += 10; why.push("波动挤压"); }
+  else if (bwPct != null && bwPct <= 50) { s += 5; }
+  /* OI 建仓 (12)：24h 持仓先增、价格没动/上涨 = 多头悄悄进场（比成交量早一步）。
+     v43：OI增+价跌=空头进场，是反向信号，绝不能给建仓分——撤销所有正向OI加分 */
+  /* v52：方向拉锯(OI剧增而价滞)与空头进场同理——多空对赌盘不构成"悄悄吸筹"，撤销正向OI加分 */
+  if (oi24 != null && dir !== "空头进场" && dir !== "OI剧增·方向拉锯") {
+    if (oi24 >= 25 && oi24 <= 80 && Math.abs(c.chg || 0) < 8) { s += 12; why.push(`OI+${oi24.toFixed(0)}%价未动`); }
+    else if (oi24 > 80) { s += 4; why.push(`OI+${oi24.toFixed(0)}%过热`); }
+    else if (oi24 > 0 && oi24 <= 8) { s += 10; why.push("OI回升"); }
+    else if (oi24 > 8) { s += 5; }
+  }
+  /* v39 大户持仓：Gate 大户仓位多空比 24h 变化——大户加多且 OI 未降 = 主力真金白银做多 */
+  if (topPosChg != null && topPosChg >= 10 && (oi24 == null || oi24 > 0)) { s += 6; why.push(`大户加多+${topPosChg.toFixed(0)}%`); }
+  if (c.t2Share >= 55 && c.maxDev <= 0.4 && c.nEx >= 3) { s += 5; why.push("局部控盘吸筹"); }
+
+  /* 庄家成本（筹码峰 + VWAP）：现价贴近成本 = 主力还没拉，安全边际最好。
+     v38 窗口可选 1/5/7 日（短线）或 30/60/90 日——短窗口阈值按短线尺度自动收缩 */
+  const costWin = +($("costWin") ? $("costWin").value : 60);
+  const vp = AGG.volumeProfile(kl, { n: costWin, bins: 24 });
+  const multi = [1, 5, 7, 30, 60, 90].map(w => { const v = AGG.volumeProfile(kl, { n: w, bins: 24 }); return v ? +v.cost.toPrecision(6) : null; }).filter(v => v != null);
+  const cost = vp ? vp.cost : null;
+  const costDev = vp && vp.cost > 0 ? (c.price / vp.cost - 1) * 100 : null;
+  /* v50 死水折扣：成交额<$1M 的币没人交易，贴成本=没人动而非"主力没拉"，减半 */
+  const dw = (c.vol != null && c.vol < 1e6) ? 0.5 : 1;
+  if (costDev != null) {
+    const cb = costWin <= 7
+      ? { lo: -3, hi: costWin === 1 ? 4 : costWin === 5 ? 8 : 10, ab: costWin === 1 ? 10 : costWin === 5 ? 15 : 18, mid: costWin === 1 ? 25 : costWin === 5 ? 30 : 35, bl: costWin === 1 ? -6 : costWin === 5 ? -8 : -10, tag: "短线" }
+      : { lo: -3, hi: 12, ab: 20, mid: 40, bl: -10, tag: "" };
+    if (costDev >= cb.lo && costDev <= cb.hi) { s += Math.round(12 * dw); why.push(`贴近${cb.tag}成本${costDev >= 0 ? "+" : ""}${costDev.toFixed(1)}%${dw < 1 ? "(死水减半)" : ""}`); }
+    else if (costDev > cb.hi && costDev <= cb.ab) { s += Math.round(8 * dw); why.push(`成本上方${costDev.toFixed(0)}%`); }
+    else if (costDev > cb.ab && costDev <= cb.mid) { s += 3; }
+    else if (costDev > cb.mid) { s -= 10; why.push("远离成本⚠"); }
+    else if (costDev < cb.lo && costDev >= cb.bl) { s += 2; why.push("略低于成本"); }
+    else if (costDev < cb.bl) { s -= 6; why.push("跌破成本⚠"); }
+  }
+
+  /* 巨量结构支撑（高量不破 / 倍量不穿）：近30根中量≥2.2×均量的K线，取最近一根的最低价。
+     阳线底="倍量不穿"（放量阳线=主动买盘确认，其底是二波起点的结构线）；
+     阴线底="高量不破"（下跌中巨量打出=恐慌换手衰竭点）。跌破 = 全体套牢、结构失效 */
+  let hvLow = null, hvType = "", hvAgo = 0;
+  for (let i = n - 30; i < n; i++) {
+    if (vs[i] >= vAvg * 2.2) { hvLow = ls[i]; hvAgo = n - 1 - i; hvType = cs[i] >= kl[i].o ? "倍量阳·大阳底" : "巨量阴·高量低"; }
+  }
+  const hvDev = hvLow != null ? (c.price / hvLow - 1) * 100 : null;
+  const hvRhythm = (hvType.startsWith("倍量阳") && [1, 3, 5, 8].includes(hvAgo)) ? "·1358节奏日" : "";
+  if (hvDev != null) {
+    if (hvDev >= 0 && hvDev <= 10) { s += 8; why.push(`${hvType}贴近+${hvDev.toFixed(1)}%`); }
+    else if (hvDev > 10 && hvDev <= 25) { s += 3; }
+    else if (hvDev < 0) { s -= 10; why.push("巨量底已破⚠结构失效"); }
+  }
+
+  /* ===== 阶梯爬升（缓涨吸筹）：爆发前常有多次温和拉涨——近5日≥3阳、5日累计涨5~35%、
+     回调不破前低、放量日为阳线。此前只有"放量上行"间接体现，缺直接的爬升因子 ===== */
+  let stair = 0;
+  if (chg5 != null && chg5 >= 5 && chg5 <= 35) {
+    let green5 = 0, upVol = 0;
+    for (let i = n - 5; i < n; i++) { if (cs[i] > cs[i-1]) { green5++; if (vs[i] > vAvg) upVol++; } }
+    const lowRecent = Math.min(ls[n-2], ls[n-1]);
+    const lowPrev = Math.min(ls[n-4], ls[n-3]);
+    if (green5 >= 3 && lowRecent >= lowPrev * 0.99) {
+      stair = upVol >= 3 ? 12 : 8;
+      s += stair;
+      why.push(upVol >= 3 ? "阶梯爬升·量价齐缓涨" : "阶梯爬升·缓涨吸筹");
+    }
+  } else if (chg5 != null && chg5 > 35 && chg5 <= 60) { stair = 4; s += 4; why.push("台阶上行·加速段"); }
+
+  /* ===== v45 猎杀检测：散户拥挤 + 爆仓方向 = 庄家在打谁止损。
+     近24h多单爆仓占比≥70% 且 散户账户多空比≥1.4（多头拥挤）且 OI未大幅撤离 → 猎多洗盘（吸筹+8），
+     并豁免"放量下跌/放量走弱"派发——下杀打的是散户多单止损，不是出货；
+     空单爆仓占比≥70% 且 散户空头拥挤（账户比≤0.85 或费率<-0.02%）且价未跌 → 轧空燃料（+8，追涨分豁免轧空扣分） ===== */
+  let huntLong = false, huntShort = false;
+  if (oi) {
+    const hL = oi.huntL24 || 0, hSq = oi.huntS24 || 0, lsrAcc = oi.lsrAcc;
+    const hTot = hL + hSq;
+    if (hTot > 0 && lsrAcc != null) {
+      const longShare = hL / hTot;
+      if (longShare >= 0.7 && lsrAcc >= 1.4 && (oi24 == null || oi24 > -15)) {
+        huntLong = true;
+        s += 8; why.push(`猎多洗盘·24h多爆$${(hTot/1000).toFixed(0)}K·散户比${lsrAcc.toFixed(1)}`);
+      } else if (longShare <= 0.3 && (lsrAcc <= 0.85 || (c.fund != null && c.fund < -0.02)) && chg > 0) {
+        huntShort = true;
+        s += 8; why.push(`轧空燃料·24h空爆$${(hTot/1000).toFixed(0)}K·散户空头拥挤`);
+      }
+    }
+  }
+
+  /* ===== 派发风险（出货否决）：吸筹信号可以堆到 90 分，但同时可能在派发。
+     OI 高企 ≠ 继续拉升：高位 OI 不降 + 价格回撤 = 主力借对手盘流动性出货 ===== */
+  let dist = 0; const distWhy = [];
+  if (chg30 != null) {
+    if (chg30 > 60) { dist += 12; distWhy.push(`30日涨${chg30.toFixed(0)}%高位`); }
+    else if (chg30 > 35) { dist += 6; distWhy.push(`30日涨${chg30.toFixed(0)}%偏高`); }
+  }
+  /* v43 空头进场否决：OI增+价跌=新资金开空（与多头建仓对称），派发+20→总分封顶35。
+     原来只有+14（扣15），满分币还能剩85分，会误导追多 */
+  if (dir === "空头进场") { dist += 20; distWhy.push(`空头进场·OI+${oi24.toFixed(0)}%价跌${chg.toFixed(1)}%·新资金开空⚠`); }
+  else if (dir === "OI剧增·方向拉锯") { dist += 15; distWhy.push(`OI+${oi24.toFixed(0)}%价滞(24h${chg >= 0 ? "+" : ""}${chg.toFixed(1)}%)·多空对赌拉锯⚠等方向`); }
+  else if (oi24 != null && oi24 > 0 && chg < -3) { dist += 14; distWhy.push(`OI+${oi24.toFixed(0)}%却跌${chg.toFixed(1)}%·借流动性出货`); }
+  else if (topPosChg != null && topPosChg <= -10 && chg24 > 0) { dist += 6; distWhy.push(`大户减多${topPosChg.toFixed(0)}%·上涨无主力`); }
+  else if (oi24 != null && Math.abs(oi24) < 10 && chg < -5) { dist += 8; distWhy.push("OI滞留价跌·派发中"); }
+  if (!huntLong && volRatio >= 1.5 && chg < -2) { dist += 12; distWhy.push(`放量${volRatio.toFixed(1)}x下跌`); }
+  else if (!huntLong && volRatio >= 1.2 && chg < -4) { dist += 8; distWhy.push("放量走弱"); }
+  else if (chg5 != null && chg5 > 10 && chg < 0 && volRatio >= 1.5) { dist += 8; distWhy.push("高位放量阴·上涨中继出货⚠"); }
+  const hiFallA = (hs[n-1] / c.price - 1) * 100;
+  if (hiFallA > 8 && volRatio >= 1.5) { dist += 12; distWhy.push(`日内冲高回落${hiFallA.toFixed(0)}%·盘中拉高出货`); }
+  else if (hiFallA > 5 && volRatio >= 1.2) { dist += 6; distWhy.push(`冲高回落${hiFallA.toFixed(0)}%`); }
+  if (netVol > 0.1 && chg5 != null && chg5 < -3) { dist += 10; distWhy.push("净量正价跌·对倒诱多"); }
+  if (red5 >= 4) { dist += 8; distWhy.push("近5日4阴·阴跌结构"); }
+  else if (red5 >= 3 && chg5 != null && chg5 < 0) { dist += 5; distWhy.push("连续阴跌"); }
+  if (costDev != null && costDev > 30) { dist += 8; distWhy.push(`高于成本${costDev.toFixed(0)}%·浮盈可砸`); }
+  if (upside < 8 && chg30 != null && chg30 > 40) { dist += 10; distWhy.push("高位窄距·派发临界"); }
+  if (hvDev != null && hvDev < 0) { dist += 10; distWhy.push("巨量底破·结构失效"); }
+
+  /* ===== 深蹲反转（洗盘识别）：近10日内最大回撤≥25%、已收复60%以上、OI回升 →
+     深蹲大概率是洗盘而非派发（真派发反弹不过前高+OI持续降），派发风险减半 ===== */
+  let ddMax = 0, ddHi = null, ddLo = null, squat = false;
+  for (let i = n - 10; i < n - 1; i++) {
+    if (hs[i] == null) continue;
+    const loAfter = Math.min(...ls.slice(i + 1, n));
+    const dd = (hs[i] - loAfter) / hs[i] * 100;
+    if (dd > ddMax) { ddMax = dd; ddHi = hs[i]; ddLo = loAfter; }
+  }
+  if (ddMax >= 25 && ddHi != null && dir !== "空头进场") {
+    const recover = (c.price - ddLo) / (ddHi - ddLo) * 100;
+    if (recover >= 60 && ((oi24 != null && oi24 > 0) || (oi5 != null && oi5 > 0))) {
+      dist = Math.round(dist / 2);
+      distWhy.push(`深蹲反转·回撤${ddMax.toFixed(0)}%已收复${recover.toFixed(0)}%·派发减半(判洗盘)`);
+      s += 6; why.push("深蹲反转·洗盘后强势收复+OI回升");
+      squat = true;
+    }
+  }
+
+  /* ===== 对倒拉升检测：巨量(≥3x)价涨但 OI 几乎不增(24h<2%) = 疑似左手倒右手换手，
+     不是新资金进场——真实吸筹应伴随 OI 回升，这里给轻度派发分 ===== */
+  if (volRatio >= 3 && chg > 3 && oi24 != null && oi24 < 2) {
+    dist += 8;
+    distWhy.push(`巨量${volRatio.toFixed(1)}x价涨OI仅+${oi24.toFixed(1)}%·疑似对倒换手`);
+  }
+
+  /* 派发分级：重度(≥25)直接把分数封顶到 35（弱信号），中度 ≥15 扣15，轻度 ≥8 扣8 */
+  if (dist >= 25) { s = Math.min(s, 35); }
+  else if (dist >= 15) { s -= 15; }
+  else if (dist >= 8) { s -= 8; }
+
+  /* ===== 大盘 beta 折扣：BTC 贴地时，与 BTC 高相关的币联动补跌——高分也打折。
+     β相关 = 30 日日收益率皮尔逊相关系数；只有大盘处于风险状态(risk>0)才扣分，正常时不扣 ===== */
+  let betaCorr = null;
+  const mkt = window.__mktCache ? window.__mktCache.data : null;
+  if (mkt) {
+    const rets = []; for (let i = 1; i < n; i++) rets.push(cs[i]/cs[i-1]-1);
+    betaCorr = pearson(rets, mkt.rets);
+    if (mkt.risk > 0 && betaCorr != null && betaCorr >= (mkt.risk === 2 ? 0.7 : 0.75)) {
+      const cut = mkt.risk === 2 ? 10 : 5;
+      s -= cut;
+      why.push(`β联动${(betaCorr*100).toFixed(0)}%·大盘贴地⚠−${cut}`);
+    }
+  }
+
+  const launched = chg > +$("maxChg").value;
+  if (launched) s = Math.min(s, 40);
+
+  /* ===== 动量追涨分（仅已启动币，独立于潜伏分）：量价仓齐升+突破结构+未透支的可追 ===== */
+  let mscore = 0; const mwhy = [];
+  if (launched) {
+    const hi20m = Math.max(...hs.slice(-20));
+    if (chg > 100) { mwhy.push(`24h+${chg.toFixed(0)}%透支⚠`); }
+    else if (chg > 70) { mscore += 8; mwhy.push(`涨${chg.toFixed(0)}%`); }
+    else if (chg > 40) { mscore += 15; mwhy.push(`涨${chg.toFixed(0)}%`); }
+    else if (chg > 10) { mscore += 20; mwhy.push(`涨${chg.toFixed(0)}%`); }
+    else { mscore += 5; }
+    if (volRatio >= 2 && chg > 0) { mscore += 20; mwhy.push(`量${volRatio.toFixed(1)}x推涨`); }
+    else if (volRatio >= 1.5 && chg > 0) { mscore += 12; mwhy.push("放量上行"); }
+    else if (volRatio < 0.8 && chg > 0) { mscore -= 10; mwhy.push("无量空涨⚠"); }
+    if (oi24 != null) {
+      if (dir === "空头进场") { mscore -= 12; mwhy.push("空头进场·追涨分否决"); }
+      else if (dir === "OI剧增·方向拉锯") { mscore -= 8; mwhy.push("OI剧增价滞·对赌拉锯·等方向再追"); }
+      else if (oi24 >= 30 && chg > 0) { mscore += 15; mwhy.push(`OI+${oi24.toFixed(0)}%资金推动`); }
+      else if (oi24 > 0) { mscore += 8; }
+      else if (huntShort) { mscore += 10; mwhy.push("轧空收割·空头爆仓激增·散户空头拥挤"); }
+      else if (oi24 <= -10 && chg > 0) { mscore -= 15; mwhy.push(`OI${oi24.toFixed(0)}%价涨·轧空不可持续⚠`); }
+    }
+    if (c.price >= hi20m) { mscore += 15; mwhy.push("突破20日高"); }
+    else if ((hi20m / c.price - 1) * 100 < 5) { mscore += 8; mwhy.push("贴近20日高"); }
+    if (stair >= 8) { mscore += 8; mwhy.push("5日台阶上行·趋势延续"); }
+    if ((hs[n-1] / c.price - 1) * 100 > 15) { mscore -= 8; mwhy.push(`距当日高${((hs[n-1]/c.price-1)*100).toFixed(0)}%回落`); }
+    if (c.fund != null) {
+      if (c.fund <= 0.05) { mscore += 5; mwhy.push("费率冷"); }
+      else if (c.fund > 0.3) { mscore -= 15; mwhy.push(`费率${c.fund.toFixed(2)}%过热⚠`); }
+    }
+    if (dist >= 25) { mscore = Math.min(mscore, 30); mwhy.push("派发⚠不可追"); }
+    else if (dist >= 15) { mscore -= 15; mwhy.push("派发风险扣15"); }
+    mscore = Math.max(0, Math.min(100, mscore));
+  }
+  s = Math.max(0, Math.min(100, s));
+
+  /* ===== v40 阴跌陷阱：回测 18 币 5 年日线，高分样本按 5 日趋势分组——
+     向下组 3日 −0.9%/胜率44%，横盘组 +0.58%/51%，已涨组 −0.58%。
+     高分但阴跌未止（5日跌≥3% 或 近5日≥4阴）→ 吸筹分封顶 58 并标「等止跌」，
+     放量阳线止跌后自然解除，避免 EUL/VANA 式"榜一阴跌" ===== */
+  if (chg5 != null && s > 58 && (chg5 <= -3 || red5 >= 4)) {
+    s = 58; why.push(`阴跌未止⚠5日${chg5.toFixed(1)}%·封顶58等止跌`);
+  }
+
+  /* ===== 强势延续分：已启动 + 5日净量≥0.85 = 首日涨完、次日续爆的高质量动量币。
+     复盘发现今日爆发的币昨晚 8/12 都被「已启动」封顶 40 分无法区分——
+     这一层用单边吸筹强度重新排序：净量主导 + 深蹲洗盘豁免 + 追涨分加权，派发直接否决。
+     注意：这只是排序分数，不改变 launched 的「追高风险」本质，仓位仍按追涨标准 ===== */
+  let strong = false, contScore = 0; const contWhy = [];
+  if (launched && netVol >= 0.85) {
+    strong = true;
+    if (netVol >= 0.95) { contScore += 40; contWhy.push(`净量${netVol.toFixed(2)}单边吸筹`); }
+    else { contScore += 34; contWhy.push(`净量${netVol.toFixed(2)}强吸筹`); }
+    if (squat) { contScore += 18; contWhy.push(`深蹲洗盘·回撤${ddMax.toFixed(0)}%收复`); }
+    contScore += Math.round(mscore * 0.25);
+    /* 动量温和度：回测显示首日涨 10~40%（涨完但未透支）次日续爆胜率最高；
+       已爆拉 >70% 的次日多为回吐（EVAA +113%→次日−10%、EUL +75%→−17%） */
+    if (chg > 10 && chg <= 40) { contScore += 12; contWhy.push(`首日涨${chg.toFixed(0)}%未透支`); }
+    else if (chg > 5 && chg <= 10) { contScore += 6; }
+    else if (chg > 70 && chg <= 100) { contScore -= 8; contWhy.push("涨幅透支"); }
+    else if (chg > 100) { contScore -= 18; contWhy.push("涨幅严重透支"); }
+    if (volRatio >= 2) { contScore += 10; contWhy.push(`量${volRatio.toFixed(1)}x配合`); }
+    else if (volRatio >= 1.5) { contScore += 6; }
+    if (stair >= 8) { contScore += 6; contWhy.push("台阶延续"); }
+    /* 累计透支：EVAA 连涨4日累计+97%后单日−64%崩盘。单日温和≠安全，30日已翻倍的多头拥挤 */
+    if (chg30 != null && chg30 > 150) { contScore -= 25; contWhy.push(`30日累计+${chg30.toFixed(0)}%极度透支`); }
+    else if (chg30 != null && chg30 > 80) { contScore -= 12; contWhy.push(`30日累计+${chg30.toFixed(0)}%偏透支`); }
+    else if (chg30 != null && chg30 > 50) { contScore -= 6; }
+    if (c.fund != null && c.fund > 0.15) { contScore -= 10; contWhy.push("费率过热"); }
+    if (dist >= 25) { contScore = Math.min(contScore, 30); contWhy.push("派发⚠否决"); }
+    else if (dist >= 15) { contScore -= 12; contWhy.push("派发风险"); }
+    else if (dist >= 8) { contScore -= 6; }
+    contScore = Math.max(0, Math.min(100, contScore));
+  }
+
+  /* 止损：结构低点为主；现价贴近主力成本时改用"成本−4%"（跌破=主力放弃），并设 15% 风险上限 */
+  /* 止盈：ATR 自适应分段。30日高距现价 >20% 时它是遥远套牢盘（历史回测：32次类似情形
+     60天内收复仅3%、中位数>61天），继续用会造出"要涨34%才止盈"的虚假高RR——
+     改用 2.5×ATR 现实目标（下限6%，封顶不超过30日高）；距30日高≤20% 时它本身就是可达目标 */
+  const entry = c.price;
+  let atrSum = 0;
+  for (let i = n - 14; i < n; i++) atrSum += Math.max(hs[i] - ls[i], Math.abs(hs[i] - cs[i-1]), Math.abs(ls[i] - cs[i-1]));
+  const atr14 = atrSum / 14;
+  const tp2 = hi30;
+  let tp1 = hi30, tp1Why = "";
+  if (upside > 20) {
+    const atrTarget = Math.min(hi30, Math.max(entry + 2.5 * atr14, entry * 1.06));
+    if (atrTarget < hi30) { tp1 = atrTarget; tp1Why = `止盈已按2.5×ATR缩短·30日高${upside.toFixed(0)}%遥远(历史60天收复率仅3%)`; }
+  }
+  let rawStop = lo10 * 0.995;
+  if (cost != null && costDev >= -15 && costDev <= 20) rawStop = Math.max(rawStop, cost * 0.96);
+  /* 巨量底=结构失效线：跌破即出。若巨量底比原止损更高，用它收紧止损（RR 更好） */
+  if (hvLow != null && hvDev != null && hvDev >= -2 && hvDev <= 30 && hvLow > entry * 0.85)
+    rawStop = Math.max(rawStop, hvLow * 0.992);
+  rawStop = Math.min(rawStop, entry * 0.985);
+  const MAXRISK = 0.15;
+  const stop = Math.max(rawStop, entry * (1 - MAXRISK));
+  const stopCapped = stop > rawStop + 1e-9;
+  const rr = (tp1 - entry) / Math.max(entry - stop, 1e-12);
+
+  /* ===== v50 死水封顶：成交额<$1M 且无任何资金动作证据（OI/净量/大户/巨量/阶梯/放量/猎杀）
+     的高分币——高分是"没人交易"堆出来的假信号，封顶58 只能进观察区。
+     回测：Top151-300段高分币全是 $0.2~0.4M 死水币，前两段高分率为0 ===== */
+  if (dw < 1 && s >= 60) {
+    const action = why.some(w => /OI|净量|大户|巨量|阶梯|放量|猎/.test(w));
+    if (!action) { s = 58; why.push("死水折扣⚠流动性<$1M无资金动作·封顶58"); }
+  }
+
+  /* ===== v47 二波观察：首波爆拉→回撤→贴成本黄金坑→启动确认。
+     17事件回测：回撤中位49%（25~60%为黄金坑）、回调时长两峰（12~24h急调 / 4~12天深调）、
+     北京08~20点启动占88%、二波启动后24h中位+31%（约12%失败）→ 启动K确认前不追价 ===== */
+  let w2 = null;
+  {
+    let bestPk = -1, bestHi = 0;
+    for (let i = Math.max(31, n - 90); i < n; i++) {
+      if (cs[i] / cs[i - 1] - 1 >= 0.15 && cs[i] >= Math.max(...cs.slice(Math.max(0, i - 30), i))) {
+        let pk = i, hi = hs[i];
+        for (let m = i; m <= Math.min(i + 2, n - 1); m++) if (hs[m] > hi) { hi = hs[m]; pk = m; }
+        if (pk > bestPk) { bestPk = pk; bestHi = hi; }
+      }
+    }
+    const wdd = (1 - c.price / bestHi) * 100;
+    const durD = n - 1 - bestPk;
+    if (bestPk >= n - 16 && wdd >= 8 && wdd <= 85 && durD <= 15) { /* 顶点近15日内、回撤8~85%、回调≤15天 */
+      const inCost = costDev != null && Math.abs(costDev) <= 12;
+      let fired = false, fireWhy = "";
+      for (let q = n - 2; q < n; q++) {
+        const v7 = vs.slice(q - 7, q).reduce((a, x) => a + x, 0) / 7;
+        if (cs[q] / cs[q - 1] - 1 >= 0.08 && v7 > 0 && vs[q] >= v7 * 2 && cs[q] >= Math.max(...cs.slice(q - 5, q))) {
+          fired = true; fireWhy = `单日+${((cs[q] / cs[q - 1] - 1) * 100).toFixed(0)}%·量${(vs[q] / v7).toFixed(1)}x·破5日高`; }
+      }
+      const bj = (new Date().getUTCHours() + 8) % 24;
+      w2 = { dd: Math.round(wdd), durD, inCost, fired, fireWhy, inWin: bj >= 8 && bj < 20, hi: bestHi };
+    }
+  }
+  if (w2 && w2.fired && launched) { mscore += 12; mwhy.push(`二波启动确认+12（${w2.fireWhy}）`); }
+  /* ===== v46 猎杀感知入场/止损：不追现价，等回踩庄家建仓区再进；止损放历史针尖外防猎杀扫损 ===== */
+  let pinDeep = 0;
+  for (let i = n - 10; i < n; i++) { const bt = Math.max(cs[i], kl[i].o); const dd = (bt - ls[i]) / cs[i] * 100; if (dd > pinDeep) pinDeep = dd; }
+  let entryAd = entry, entryMode = "now", entryAdWhy = "";
+  if (costDev != null && costDev >= -5 && costDev <= 6) {
+    entryAdWhy = `现价贴近庄家成本(${costDev >= 0 ? "+" : ""}${costDev.toFixed(1)}%)·安全垫最厚，现价即可进`;
+  } else {
+    const hvB = hvLow != null && hvDev != null && hvDev >= -2 ? hvLow * 1.03 : null;
+    const pull = c.price - 1.5 * atr14;
+    const costBack = costDev != null && costDev > 6 ? cost * 1.02 : null;
+    const cands = [hvB, pull, costBack].filter(x => x != null && x < c.price * 0.995);
+    if (cands.length) {
+      entryAd = Math.max(...cands);
+      entryMode = "wait";
+      entryAdWhy = `回踩挂单（取最高可用）：巨量底+3% ${hvB != null ? hvB.toPrecision(6) : "无"} · 现价−1.5ATR ${pull.toPrecision(6)}${costBack != null ? " · 成本上方 " + costBack.toPrecision(6) : ""}——等价格回庄家建仓区再接，不追现价`;
+    } else { entryMode = "none"; entryAdWhy = "现价下方无明确支撑参考，仅观察"; }
+  }
+  /* 抗插针止损：结构止损 vs 针尖外缓冲，取更深（更安全）者；针深>15% 视为崩盘针而非洗盘针，
+     缓冲封顶15%（EUL式腰斩针不纳入）；单笔风险>15%时给仓位系数缩仓，不放宽止损 */
+  let rawStop2 = lo10 * 0.995;
+  if (cost != null && costDev >= -15 && costDev <= 20) rawStop2 = Math.max(rawStop2, cost * 0.96);
+  if (hvLow != null && hvDev != null && hvDev >= -2 && hvDev <= 30 && hvLow > entryAd * 0.85)
+    rawStop2 = Math.max(rawStop2, hvLow * 0.992);
+  rawStop2 = Math.min(rawStop2, entryAd * 0.985);
+  const effPin = Math.min(pinDeep, 15);
+  const pinStop = entryAd * (1 - effPin / 100 - 0.005);
+  const stopAd = Math.min(rawStop2, pinStop);
+  const riskPct = (entryAd / stopAd - 1) * 100;
+  const posScale = riskPct > MAXRISK * 100 ? +(MAXRISK * 100 / riskPct).toFixed(2) : 1;
+  const rrAd = (tp1 - entryAd) / Math.max(entryAd - stopAd, 1e-12);
+  return { base: c.base, price: c.price, chg: c.chg, upside, volRatio, netVol, bwPct, vol: c.vol,
+    oi24, oi5, topPos, topPosChg, dir, dirCls, dirShake, fund: c.fund, t2Share: c.t2Share, maxDev: c.maxDev, nEx: c.nEx,
+    cost, costDev, costLow: vp ? vp.vaLow : null, costHigh: vp ? vp.vaHigh : null,
+    peakShare: vp ? vp.peakShare : null, inVa: vp ? vp.inVa : false, vpN: vp ? vp.n : 0, costWin, multi,
+    hvLow, hvType, hvAgo, hvDev, hvRhythm,
+    dist, distWhy, chg30, chg5, red5, mscore, mwhy, betaCorr,
+    strong, contScore, contWhy, squat, ddMax,
+    score: s, why, entry, stop, tp1, tp2, tp1Why, rr, launched, stopCapped,
+    entryAd, entryMode, entryAdWhy, stopAd, riskPct, posScale, pinDeep, rrAd, w2 };
+}
+
+var rows = [], sortKey = "score", sortDir = -1, scanning = false;
+/* v40 霸榜失效：高分(≥60)持续≥30分钟且期间跌>5% → −12 并标「高分失效」；价格收复(+2%)自动重置 */
+const scoreHist = new Map();
+function applyStall(list) {
+  const now = Date.now();
+  for (const r of list) {
+    const h = scoreHist.get(r.base);
+    if (r.score >= 60) {
+      if (!h) { scoreHist.set(r.base, { p: r.price, t: now, f: false }); continue; }
+      const dd = (r.price / h.p - 1) * 100;
+      if (dd > 2) { h.p = r.price; h.t = now; h.f = false; }
+      else if (now - h.t >= 30 * 60 * 1000 && dd <= -5 && !h.f) {
+        r.score = Math.max(0, r.score - 12);
+        if (!r.why.some(w => w.includes("高分失效"))) r.why.push(`高分失效·挂榜30分钟反跌${Math.abs(dd).toFixed(1)}%⚠`);
+        h.f = true;
+      }
+    } else if (h && now - h.t >= 30 * 60 * 1000 && (h.p / r.price - 1) * 100 > 8) {
+      scoreHist.delete(r.base);
+    }
+  }
+}
+
+/* ===== 大盘环境（beta 折扣）：BTC 贴地横盘/阴跌时，与 BTC 高相关的币联动补跌风险大，
+   高分也要打折。独立行情（相关低）的币不受影响 ===== */
+function pearson(a, b) {
+  const n = Math.min(a.length, b.length);
+  if (n < 15) return null;
+  const A = a.slice(-n), B = b.slice(-n);
+  const ma = A.reduce((x,y)=>x+y,0)/n, mb = B.reduce((x,y)=>x+y,0)/n;
+  let cov = 0, va = 0, vb = 0;
+  for (let i = 0; i < n; i++) { const da = A[i]-ma, db = B[i]-mb; cov += da*db; va += da*da; vb += db*db; }
+  return (va > 0 && vb > 0) ? cov / Math.sqrt(va*vb) : null;
+}
+async function fetchMarketState() {
+  const now = Date.now();
+  if (window.__mktCache && now - window.__mktCache.at < 30 * 60 * 1000) return window.__mktCache.data;
+  try {
+    const k = await AGG.klines("BTC", "1d", 31);
+    const cds = (k && k.candles) || [];
+    if (cds.length < 26) throw new Error("BTC K线不足");
+    const cs = cds.map(x=>+x.c), vs = cds.map(x=>+x.v), ls = cds.map(x=>+x.l);
+    const n = cs.length;
+    const price = cs[n-1];
+    const lo30 = Math.min(...ls.slice(-30));
+    const distLow = (price/lo30 - 1)*100;
+    const vAvg = vs.slice(-26,-1).reduce((a,x)=>a+x,0)/25;
+    /* v42 滚动24h口径：换日后当日K线量未累积完整，避免误判「缩量阴跌」而错误开启β折扣 */
+    const _eh2 = new Date().getUTCHours() + new Date().getUTCMinutes()/60;
+    const v24b = vs[n-1] + (n >= 2 ? vs[n-2] * Math.max(0, 1 - _eh2/24) : 0);
+    const vr = vAvg > 0 ? v24b/vAvg : 1;
+    const chg5 = (price/cs[n-6]-1)*100;
+    const rets = []; for (let i=1;i<n;i++) rets.push(cs[i]/cs[i-1]-1);
+    /* 风险分级：2=贴地(<5%)+缩量(<0.8x)+5日跌=危险阴跌；1=仅贴地(<8%)=观察 */
+    const risk = (distLow < 5 && vr < 0.8 && chg5 < 0) ? 2 : ((distLow < 8 || (distLow < 12 && chg5 < 0)) ? 1 : 0);
+    const data = { rets, distLow, vr, chg5, risk };
+    window.__mktCache = { at: now, data };
+    return data;
+  } catch (e) { return null; }
+}
+
+/* ===== 响铃提醒：首次扫描建基线不响；之后仅对「新进入榜单 + 强信号」的币响，
+   同一币用 seenBeep 去重（离开榜单后重新进入才会再响），避免日线模型每轮几十个币狂响 ===== */
+let audioCtx = null;
+function beep(times = 2) {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    for (let i = 0; i < times; i++) {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = "sine"; o.frequency.value = 880 + i * 160;
+      const t0 = audioCtx.currentTime + i * 0.25;
+      g.gain.setValueAtTime(0.001, t0);
+      g.gain.exponentialRampToValueAtTime(0.12, t0 + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.2);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(t0); o.stop(t0 + 0.22);
+    }
+  } catch (e) {}
+}
+let seenBeep = null;   // null = 尚未建立基线
+function checkBeep() {
+  if (!$("beepOn").checked) return;
+  const cur = new Set(rows.filter(r =>
+    (r.score >= 60 && r.dist < 15) || (r.strong && r.contScore >= 70 && r.dist < 25)
+  ).map(r => r.base));
+  if (seenBeep === null) { seenBeep = cur; return; }  // 首轮建基线
+  const fresh = [...cur].filter(b => !seenBeep.has(b));
+  seenBeep = cur;
+  if (fresh.length) {
+    beep(fresh.length >= 3 ? 3 : 2);
+    const st = $("status");
+    st.innerHTML += ` <span class="up">🔊 新强信号：${fresh.join("、")}</span>`;
+  }
+}
+
+async function scan() {
+  if (scanning) return;
+  scanning = true;
+  const st = $("status"); st.className = "status"; st.textContent = "聚合七所行情...";
+  try {
+    const { data: agg, status } = await AGG.loadTickers(true);
+    $("chips").innerHTML = status.map(c =>
+      `<span class="chip ${c.ok ? "ok" : "bad"}" title="${c.err || (c.ok ? "已连接" : "")}">${c.name} ${c.ok ? "✓" : "✗ " + (c.err || "")}</span>`).join("");
+    if (!status.some(c => c.ok)) { st.textContent = "全部交易所不可达，请开代理"; st.className = "status err"; scanning = false; return; }
+
+    /* 大盘环境：BTC 贴地时开启 beta 折扣（缓存30分钟） */
+    const mkt = await fetchMarketState();
+    if (mkt) {
+      const mtxt = mkt.risk === 2 ? `⚠大盘贴地阴跌·β折扣开启（BTC距30日低${mkt.distLow.toFixed(1)}%·缩量${mkt.vr.toFixed(2)}x）`
+        : mkt.risk === 1 ? `👁大盘贴地·观察（BTC距30日低${mkt.distLow.toFixed(1)}%）`
+        : `大盘正常（BTC距30日低${mkt.distLow.toFixed(1)}%）`;
+      $("chips").innerHTML += `<span class="chip ${mkt.risk === 2 ? "hot" : mkt.risk === 1 ? "" : "ok"}">${mtxt}</span>`;
+    }
+
+    /* 选池：双入口 = 成交额 Top N + 「小成交额但 OI 24h 增速高」的小币 */
+    const topN = +$("topN").value;
+    const both = $("poolMode").value === "both";
+    const all = Object.values(agg);
+    const preOI = new Map();
+    let universe;
+    if (!both) {
+      universe = all.sort((a,b) => b.vol - a.vol).slice(0, topN);
+    } else {
+      const big = all.slice().sort((a,b) => b.vol - a.vol).slice(0, topN);
+      const small = all.filter(c => c.vol >= 3e5 && c.vol < 2e6).sort((a,b) => b.vol - a.vol).slice(0, 100);
+      const hits = [];
+      for (let i = 0; i < small.length; i += 8) {
+        await Promise.all(small.slice(i, i+8).map(async c => {
+          const oi = await fetchOI(c.base).catch(() => null);
+          if (oi) preOI.set(c.base, oi);
+          if (oi && oi.o24 != null && oi.o24 >= 25) hits.push({ c, o24: oi.o24 });
+        }));
+        st.textContent = `预筛小币 OI ${Math.min(i+8, small.length)}/${small.length} · 命中 ${hits.length}`;
+      }
+      const picked = hits.sort((a,b) => b.o24 - a.o24).slice(0, Math.max(10, Math.round(topN/2))).map(x => x.c);
+      const seen = new Set();
+      universe = [...big, ...picked].filter(c => { if (seen.has(c.base)) return false; seen.add(c.base); return true; });
+    }
+
+    const out = []; let done = 0;
+    for (let i = 0; i < universe.length; i += 4) {
+      await Promise.all(universe.slice(i, i+4).map(async c => {
+        try {
+          const [k, oi] = await Promise.all([
+            AGG.klines(c.base, "1d", 91),
+            preOI.has(c.base) ? Promise.resolve(preOI.get(c.base)) : fetchOI(c.base).catch(() => null),
+          ]);
+          if (k.candles.length >= 40) {
+            const a = analyze(c, k.candles, oi);
+            a.__c = c; a.__kl = k.candles; a.__oi = oi;
+            out.push(a);
+          }
+        } catch (e) {}
+        done++; st.textContent = `合成分析 ${done}/${universe.length}`;
+      }));
+      await new Promise(r => setTimeout(r, 100));
+    }
+    rows = out.sort((a,b) => b.score - a.score);
+    /* v51 双榜共振：把本页结果写入 localStorage，供妖币页交叉（30分钟新鲜度） */
+    try { localStorage.setItem("ksx_ambush", JSON.stringify({ t: Date.now(), list: rows.slice(0, 100).map(r => ({ b: r.base, s: r.score })) })); } catch (e) {}
+    st.textContent = `完成 · 扫描 ${universe.length} 个（${both ? "双入口" : "仅成交额"}）· 有效 ${out.length} · 七所合成`;
+    st.className = "status ok";
+    render();
+    buildTrigger();
+    checkBeep();
+  } catch (e) {
+    st.textContent = "聚合失败：" + e.message;
+    st.className = "status err";
+  }
+  scanning = false;
+}
+
+function badge(r) {
+  /* 派发风险优先于吸筹评分显示——避免"90分仍阴跌"被误读成买入信号 */
+  if (r.dist >= 25) return `<span class="badge b-bad">派发⚠ 已降级</span>`;
+  if (r.dist >= 15) return `<span class="badge b-warn">派发风险</span>`;
+  if (r.launched) return `<span class="badge b-none">已启动·追高慎</span>`;
+  if (r.score >= 70) return `<span class="badge b-hot">高度埋伏</span>`;
+  if (r.score >= 55) return `<span class="badge b-watch">值得观察</span>`;
+  if (r.score >= 40) return `<span class="badge b-weak">弱信号</span>`;
+  return `<span class="badge b-none">放弃</span>`;
+}
+function distCell(r) {
+  if (!r.dist) return `<td class="muted" title="未检测到派发出货特征">—</td>`;
+  const tone = r.dist >= 25 ? "down" : r.dist >= 15 ? "up" : "muted";
+  const tip = `派发风险分 ${r.dist}（≥25 分数强制封顶35，≥15 扣15，≥8 扣8）：` + r.distWhy.join(" · ");
+  const crit = r.dist >= 12 && r.dist < 18 ? ` <span class="gold" title="派发分在15分界线附近：日内冲高回落、大户比变化等实时因子小幅波动就会引起总分 ±15 跳变，属正常现象，注意核实最新分">临界</span>` : "";
+  return `<td class="${tone}" title="${tip}" style="cursor:help;">${r.dist >= 25 ? "⚠" : ""}${r.dist}${crit}<br><span style="font-size:10px;">${r.distWhy.slice(0,2).join("/")}</span></td>`;
+}
+function costCell(r) {
+  if (r.cost == null) return `<td class="muted">—</td>`;
+  const d = r.costDev;
+  const tone = d >= -3 && d <= 12 ? "gold" : (d > 40 || d < -10) ? "down" : "muted";
+  let tip = `${r.costWin || 60} 日筹码峰成本 · 成本区 ${fmt(r.costLow)} ~ ${fmt(r.costHigh)} · 集中度 ${(r.peakShare * 100).toFixed(0)}% · 现价${r.inVa ? "仍在成本区内" : "已离开成本区"}`;
+  if (r.multi) tip += " · 1/5/7/30/60/90日成本 " + r.multi.map(v => fmt(v)).join(" / ");
+  return `<td class="${tone}" title="${tip}" style="cursor:help;">${fmt(r.cost)}<br><span style="font-size:10.5px;">${d >= 0 ? "+" : ""}${d.toFixed(1)}%</span></td>`;
+}
+
+function hvCell(r) {
+  if (r.hvLow == null) return `<td class="muted" title="近30日无≥2.2倍均量的K线，无巨量结构支撑">—</td>`;
+  const d = r.hvDev;
+  const tone = d < 0 ? "down" : d <= 10 ? "gold" : "muted";
+  const tip = `${r.hvType} ${fmt(r.hvLow)} · ${r.hvAgo} 根日线前 · 现价${d >= 0 ? "在支撑上方 +" + d.toFixed(1) + "%" : "已跌破 " + (-d).toFixed(1) + "%（跌破=全体套牢，主力放弃）"}。逻辑=高量不破/倍量不穿：巨量K线最低价是当根所有参与者的成本下沿。主播"1358"指确认后第1/3/5/8日拉盘，无统计效力，仅作观察节奏`;
+  const rhythm = r.hvAgo <= 12 && r.hvType.startsWith("倍量阳") ? `<br><span style="font-size:10px;color:var(--accent);">确认后第${r.hvAgo}日${r.hvRhythm}</span>` : "";
+  return `<td class="${tone}" title="${tip}" style="cursor:help;">${fmt(r.hvLow)}<br><span style="font-size:10.5px;">${d >= 0 ? "+" : ""}${d.toFixed(1)}%</span>${rhythm}</td>`;
+}
+
+function costPass(r, cf) {
+  if (cf === "all") return true;
+  const d = r.costDev;
+  if (d == null) return false;
+  if (cf === "near") return d >= -3 && d <= 20;
+  if (cf === "below") return d < -3;
+  if (cf === "above") return d > 20 && d <= 50;
+  if (cf === "far") return d > 50;
+  return true;
+}
+function mGrade(r) {
+  if (r.dist >= 25) return `<span class="badge b-bad">派发⚠ 不可追</span>`;
+  if (r.mscore >= 70) return `<span class="badge b-momo">🚀 可追</span>`;
+  if (r.mscore >= 55) return `<span class="badge b-momow">可观察</span>`;
+  return `<span class="badge b-weak">放弃</span>`;
+}
+function sGrade(r) {
+  if (r.dist >= 25) return `<span class="badge b-bad">派发⚠ 不追</span>`;
+  if (r.contScore >= 70) return `<span class="badge b-momo">✅ 续爆优先</span>`;
+  if (r.contScore >= 55) return `<span class="badge b-momow">观察</span>`;
+  return `<span class="badge b-weak">谨慎</span>`;
+}
+function renderStrong() {
+  const card = $("strongCard");
+  const list = rows.filter(r => r.strong).sort((a,b) => b.contScore - a.contScore);
+  if (!list.length) { card.style.display = "none"; return; }
+  card.style.display = "";
+  const tb = $("strongBody"); tb.innerHTML = "";
+  for (const r of list) {
+    const tr = tb.insertRow();
+    if (r.contScore >= 70 && r.dist < 25) tr.className = "tr-momo";
+    tr.innerHTML = `
+      <td><b>${r.base}</b> <span class="muted" style="font-size:10.5px;">$${r.vol >= 1e6 ? (r.vol/1e6).toFixed(1)+"M" : (r.vol/1e3).toFixed(0)+"K"}</span></td>
+      <td>${fmt(r.price)}</td>
+      <td class="${cls(r.chg)}">${pct(r.chg)}</td>
+      <td class="${r.volRatio >= 1.5 ? "gold" : "muted"}">${r.volRatio.toFixed(2)}倍</td>
+      <td class="${r.netVol >= 0.85 ? "gold" : "muted"}">${r.netVol.toFixed(2)}</td>
+      <td class="${r.oi24 == null ? "muted" : r.oi24 >= 30 ? "up" : r.oi24 < -20 ? "down" : "muted"}">${r.oi24 != null ? pct(r.oi24) : "—"}</td>
+      <td class="${r.fund != null && r.fund > 0.15 ? "down" : "muted"}">${r.fund != null ? r.fund.toFixed(4)+"%" : "—"}</td>
+      <td class="${r.squat ? "gold" : "muted"}">${r.squat ? "是·回撤"+r.ddMax.toFixed(0)+"%" : "—"}</td>
+      ${distCell(r)}
+      <td><span class="score ${r.contScore >= 55 ? "up" : "muted"}">${r.contScore}</span></td>
+      <td>${sGrade(r)}</td>
+      <td style="text-align:left;max-width:260px;" class="muted">${r.contWhy.join(" · ") || "—"}</td>`;
+  }
+}
+function renderMomo() {
+  const card = $("momoCard");
+  const list = rows.filter(r => r.launched && !r.strong).sort((a,b) => b.mscore - a.mscore);
+  if (!list.length) { card.style.display = "none"; return; }
+  card.style.display = "";
+  const tb = $("momoBody"); tb.innerHTML = "";
+  for (const r of list) {
+    const tr = tb.insertRow();
+    if (r.mscore >= 70 && r.dist < 25) tr.className = "tr-momo";
+    tr.innerHTML = `
+      <td><b>${r.base}</b> <span class="muted" style="font-size:10.5px;">$${r.vol >= 1e6 ? (r.vol/1e6).toFixed(1)+"M" : (r.vol/1e3).toFixed(0)+"K"}</span></td>
+      <td>${fmt(r.price)}</td>
+      <td class="${cls(r.chg)}">${pct(r.chg)}</td>
+      <td class="${r.volRatio >= 1.5 ? "gold" : "muted"}">${r.volRatio.toFixed(2)}倍</td>
+      <td class="${r.oi24 == null ? "muted" : r.oi24 >= 30 ? "up" : r.oi24 < -20 ? "down" : "muted"}">${r.oi24 != null ? pct(r.oi24) : "—"}</td>
+      <td class="${r.fund != null && r.fund > 0.1 ? "down" : "muted"}">${r.fund != null ? r.fund.toFixed(4) + "%" : "—"}</td>
+      <td class="${r.upside >= 15 ? "gold" : "muted"}">+${r.upside.toFixed(1)}%</td>
+      ${distCell(r)}
+      <td><span class="score ${r.mscore >= 55 ? "up" : "muted"}">${r.mscore}</span></td>
+      <td>${mGrade(r)}</td>
+      <td style="text-align:left;max-width:250px;" class="muted">${r.mwhy.join(" · ") || "—"}</td>`;
+  }
+}
+
+/* v51 双榜共振：读对方页面 30 分钟内的扫描结果，取 ≥55 分者做交叉 */
+function crossMap(key) {
+  try {
+    const d = JSON.parse(localStorage.getItem(key) || "null");
+    if (!d || Date.now() - d.t > 30 * 60 * 1000) return new Map();
+    return new Map(d.list.filter(x => x.s >= 55).map(x => [x.b, x.s]));
+  } catch (e) { return new Map(); }
+}
+
+function render() {
+  applyStall(rows);
+  renderStrong();
+  renderMomo();
+  rows.sort((a,b) => (a[sortKey] > b[sortKey] ? 1 : -1) * sortDir);
+  const cf = $("costFilter").value;
+  const cross = crossMap("ksx_meme");
+  const xOnly = $("xOnly") && $("xOnly").checked;
+  let list = rows.filter(r => !r.launched && costPass(r, cf));
+  if (xOnly) list = list.filter(r => cross.has(r.base));
+  const tb = $("rankBody"); tb.innerHTML = "";
+  if (!list.length) {
+    tb.innerHTML = xOnly
+      ? `<tr><td colspan="16" class="muted" style="text-align:center;padding:18px;">无双榜共振币——请先切到妖币页完成一次扫描（30分钟内有效），且对方也有 ≥55 分的同币</td></tr>`
+      : `<tr><td colspan="16" class="muted" style="text-align:center;padding:18px;">主榜无候选（已启动的币已移到「🔥 强势延续」/「🚀 动量追踪」）</td></tr>`;
+    return;
+  }
+  for (const r of list) {
+    const tr = tb.insertRow();
+    if (r.dist >= 15) tr.className = "row-dist";
+    const stopPct = (r.stop / r.price - 1) * 100;
+    const wide = r.stopCapped
+      ? ` <span class="down" title="技术止损过宽，已按 15% 风险上限截断，请同步缩小仓位">⚠限15%</span>`
+      : ` <span class="muted">(${stopPct.toFixed(1)}%)</span>`;
+    const w2b = r.w2 ? (r.w2.fired
+      ? `<span class="up" title="v47二波启动确认：${r.w2.fireWhy}。回测二波启动后24h中位+31%，约12%失败——追涨仓位≤潜伏一半">🚀二波启动</span> · `
+      : `<span class="gold" title="v47二波观察：首波顶点后回撤${r.w2.dd}%、回调${r.w2.durD}天${r.w2.inCost ? "、已贴庄家成本" : ""}${r.w2.inWin ? "" : "、当前夜间(启动低发时段)"}。回测：回撤25~60%+贴成本=黄金坑，启动高发在北京08~20点——等放量2x+单日涨10%破5日高的启动K再进，确认前只挂单不追价">🔷二波-${r.w2.dd}%/${r.w2.durD}天${r.w2.inCost ? "·贴成本" : ""}</span> · `) : "";
+    const plan = w2b + (r.entryMode === "none" ? `<span class="muted">v46现价下方无支撑参考·仅观察</span>` : (r.rrAd >= 2
+      ? (r.entryMode === "wait"
+        ? `等回踩 <span class="gold" title="${r.entryAdWhy}">${fmt(r.entryAd)}</span> · 损 <span class="down" title="v46抗插针止损：结构位 vs 针尖外缓冲(10日针深${r.pinDeep.toFixed(0)}%·缓冲封顶15%)+0.5%，取更深者">${fmt(r.stopAd)}</span><span class="muted"> −${r.riskPct.toFixed(0)}%${r.posScale < 1 ? ` · <span title="抗插针止损导致单笔风险>15%，按比例缩仓">仓位×${r.posScale}</span>` : ""}</span> · 目 <span class="up" title="${r.tp1Why ? r.tp1Why + "。" : ""}第二目标(30日高) ${fmt(r.tp2)}，距现价 +${r.upside.toFixed(1)}%">${fmt(r.tp1)}</span>${r.tp1Why ? ` <span title="${r.tp1Why}" style="cursor:help;">⚡</span>` : ""} · RR ${r.rrAd.toFixed(1)}`
+        : `进 ${fmt(r.entryAd)} · 损 <span class="down" title="v46抗插针止损：结构位 vs 针尖外缓冲(10日针深${r.pinDeep.toFixed(0)}%·缓冲封顶15%)+0.5%，取更深者">${fmt(r.stopAd)}</span><span class="muted"> −${r.riskPct.toFixed(0)}%${r.posScale < 1 ? ` · <span title="抗插针止损导致单笔风险>15%，按比例缩仓">仓位×${r.posScale}</span>` : ""}</span> · 目 <span class="up" title="${r.tp1Why ? r.tp1Why + "。" : ""}第二目标(30日高) ${fmt(r.tp2)}，距现价 +${r.upside.toFixed(1)}%">${fmt(r.tp1)}</span>${r.tp1Why ? ` <span title="${r.tp1Why}" style="cursor:help;">⚡</span>` : ""} · RR ${r.rrAd.toFixed(1)}`)
+      : `<span class="muted">RR ${r.rrAd.toFixed(1)} 小于2 放弃</span>`));
+    tr.innerHTML = `
+      <td><b>${r.base}</b> <span class="muted" style="font-size:10.5px;">$${r.vol >= 1e6 ? (r.vol/1e6).toFixed(1)+"M" : (r.vol/1e3).toFixed(0)+"K"}</span>${r.vol < 1e6 ? ` <span title="24h成交额不足100万：流动性差，滑点与插针风险高，只宜小额试仓" style="cursor:help;">💧</span>` : ""}${cross.has(r.base) ? ` <span class="badge" style="background:rgba(88,166,255,.15);color:#58a6ff;cursor:help;" title="v51双榜共振：埋伏页 ${r.score} 分，妖币页同币 ${cross.get(r.base)} 分（30分钟内扫描）——两套独立模型同时认可">★${cross.get(r.base)}</span>` : ""}</td>
+      <td>${fmt(r.price)}</td>
+      <td class="${cls(r.chg)}">${pct(r.chg)}</td>
+      <td class="${r.upside >= 15 ? "gold" : "muted"}">+${r.upside.toFixed(1)}%</td>
+      <td class="${r.volRatio >= 1.5 ? "gold" : "muted"}">${r.volRatio.toFixed(2)}倍</td>
+      <td class="${r.netVol >= 0.1 ? "gold" : r.netVol <= -0.1 ? "down" : "muted"}">${r.netVol.toFixed(2)}</td>
+      <td class="${r.bwPct != null && r.bwPct <= 25 ? "gold" : "muted"}">${r.bwPct != null ? r.bwPct + "%" : "—"}</td>
+      <td class="${r.oi24 == null ? "muted" : r.oi24 >= 25 ? "gold" : r.oi24 < -20 ? "down" : "muted"}" title="${r.oi5 != null ? "5日 " + pct(r.oi5) : ""}">${r.oi24 != null ? pct(r.oi24) : "—"}</td>
+      <td class="${r.dirCls || "muted"}" title="${(r.dir ? `OI ${r.oi24 >= 0 ? "+" : ""}${r.oi24.toFixed(0)}% × 24h ${pct(r.chg)} → ${r.dir}。` : "") + (r.dirShake ? "⚠OI剧震（爆炒/爆仓拉锯，24h窗口每小时滑动，方向标签可能翻转，以趋势结构为准）。" : "") + (r.topPos != null ? `Gate大户仓位比(多/空) ${r.topPos.toFixed(2)}` + (r.topPosChg != null ? ` · 24h变化 ${r.topPosChg >= 0 ? "+" : ""}${r.topPosChg.toFixed(0)}%` : "") : "大户仓位比数据缺失（币安OI源）")}">${r.dir ? (r.dir === "OI临界" ? "⚠" : r.dirCls === "up" ? "🟢" : r.dirCls === "gold" ? "🟡" : "🔴") + r.dir + (r.dirShake ? "·剧震" : "") : "—"}</td>
+      <td class="${r.fund != null && r.fund > 0.1 ? "down" : "muted"}">${r.fund != null ? r.fund.toFixed(4) + "%" : "—"}</td>
+      <td class="${r.t2Share >= 55 && r.nEx >= 3 ? "gold" : "muted"}">${r.nEx >= 2 ? r.t2Share.toFixed(0) + "%" : "—"}</td>
+      <td class="muted">${r.maxDev.toFixed(2)}%</td>
+      ${costCell(r)}
+      ${hvCell(r)}
+      <td class="${r.betaCorr != null && r.betaCorr >= 0.7 ? "gold" : "muted"}">${r.betaCorr != null ? r.betaCorr.toFixed(2) : "—"}</td>
+      ${distCell(r)}
+      <td><span class="score ${cls(r.score >= 40 ? 1 : 0)}">${r.score}</span> ${badge(r)}</td>
+      <td style="text-align:left;max-width:270px;">${plan}<br><span class="muted" style="font-size:11px;">${r.why.join(" / ") || "无特征"}</span></td>`;
+  }
+}
+/* ================= ⏰ 触发距离看板：1h / 4h / 日线 =================
+   突破线 = 该周期近 N 根「已收盘」K 的最高收盘价（收盘站上才算触发，避免影线假突破）
+   距离 = (突破线 / 现价 - 1) × 100%，阈值：1h ≤2%、4h ≤6%、日线 ≤12% 记为"即将触发" */
+/* 快速单所 K 线：触发测算只要"最近 N 根收盘高"，单所足够（价差可忽略），
+   三源竞速谁先回用谁，整体 6s 上限，避免四所合成 + 备用域名带来的长尾等待 */
+function fastK(base, itv, lim) {
+  const sig = ms => { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; };
+  const j = (u, ms) => fetch(u, { signal: sig(ms) }).then(r => r.json());
+  const bin = j(`https://fapi.binance.com/fapi/v1/klines?symbol=${base}USDT&interval=${itv}&limit=${lim}`, 6000)
+    .then(d => { if (!Array.isArray(d) || d.length < 20) throw 0;
+      return d.map(x => ({ t: +x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4], v: +x[7] })); });
+  const gate = j(`https://api.gateio.ws/api/v4/futures/usdt/candlesticks?contract=${base}_USDT&interval=${itv}&limit=${lim}`, 6000)
+    .then(d => { if (!Array.isArray(d) || d.length < 20) throw 0;
+      return d.map(x => ({ t: +x.t * 1000, o: +x.o, h: +x.h, l: +x.l, c: +x.c, v: +(x.sum || x.v || 0) })); });
+  const okx = j(`https://www.okx.com/api/v5/market/candles?instId=${base}-USDT-SWAP&bar=${itv === "1h" ? "1H" : "4H"}&limit=${Math.min(lim, 100)}`, 6000)
+    .then(d => { const a = d && d.data; if (!Array.isArray(a) || a.length < 20) throw 0;
+      return a.map(x => ({ t: +x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4], v: +(x[7] || x[6] || 0) })).reverse(); });
+  return Promise.any([bin, gate, okx]).catch(() => null);
+}
+
+function winStat(kc, look, price, th, unit) {
+  if (!kc || kc.length < look + 8) return null;
+  const closed = kc.slice(0, -1);              // 去掉进行中的最后一根
+  if (closed.length < look + 4) return null;
+  const win = closed.slice(-look);
+  const line = Math.max(...win.map(k => k.c)); // 收盘价最高 = 有效突破线
+  const hi = Math.max(...win.map(k => k.h));   // 影线最高，仅作参考
+  const dist = (line / price - 1) * 100;
+  /* 量能：近 3 根已收盘均量 ÷ 前 20 根均量（同样剔除进行中的那根，避免开盘几分钟量比虚低） */
+  const v3 = closed.slice(-3).reduce((a, k) => a + k.v, 0) / 3;
+  const base = closed.slice(-23, -3);
+  const vb = base.length ? base.reduce((a, k) => a + k.v, 0) / base.length : 0;
+  const vr = vb > 0 ? v3 / vb : null;
+  /* 贴线根数：从最后一根往前数，连续多少根收盘都在阈值内 */
+  let stick = 0;
+  for (let i = closed.length - 1; i >= Math.max(0, closed.length - look - 1); i--) {
+    if ((line / closed[i].c - 1) * 100 <= th) stick++; else break;
+  }
+  return { line, hi, dist, vr, stick, th, unit };
+}
+
+function tightest(list) {
+  const up = list.filter(t => t && t.dist >= 0).sort((a, b) => a.dist - b.dist);
+  if (up.length) return up[0];
+  const dn = list.filter(Boolean).sort((a, b) => b.dist - a.dist);
+  return dn.length ? dn[0] : null;
+}
+
+function trigGrade(r, t) {
+  if (!t) return ["—", "gN"];
+  if (t.dist < 0) return t.dist > -8 ? ["已突破", "gC"] : ["—", "gN"];
+  const k = t.dist / t.th, s = r.score, vr = t.vr == null ? 1 : t.vr, E = 1e-9;
+  /* 距离是第一权重，评分只做加减档；评分过低（<40）的即使贴近也不给 B+，避免"贴线但没有埋伏逻辑"的币被高估 */
+  if (k <= 0.3 + E && s >= 50 && vr >= 1.1) return ["A-", "gA"];
+  if (k <= 0.3 + E && s >= 40) return ["B+", "gB"];
+  if (k <= 0.55 + E && s >= 48) return ["B+", "gB"];
+  if (k <= 1.0 + E && s >= 42) return ["B-", "gB"];
+  if (k <= 1.5 + E && s >= 38) return ["C+", "gC"];
+  if (k <= 2.4) return ["C", "gC"];
+  return ["—", "gN"];
+}
+
+function dzCell(t) {
+  if (!t || t.dist > t.th * 3) return `<td class="muted" title="距离超过该窗口阈值的 3 倍，属长期目标而非即将触发">—</td>`;
+  const tip = `突破线 ${fmt(t.line)}（收盘价口径）· 影线高 ${fmt(t.hi)} · 量比 ${t.vr != null ? t.vr.toFixed(2) : "—"} · 已贴线 ${t.stick}${t.unit}`;
+  if (t.dist < 0) return `<td title="${tip}"><span class="dz brk">已破 +${(-t.dist).toFixed(1)}%</span></td>`;
+  const c = t.dist <= t.th * 0.3 ? "crit" : t.dist <= t.th ? "near" : "far";
+  return `<td title="${tip}"><span class="dz ${c}">${t.dist.toFixed(1)}%</span><div class="tline">${fmt(t.line)}</div></td>`;
+}
+
+function volTxt(t) {
+  if (!t || t.vr == null) return "—";
+  const v = t.vr, stick = t.stick >= 2 ? ` · 贴线${t.stick}${t.unit}` : "";
+  if (v >= 2) return `放量 ${v.toFixed(1)}x · 待突破`;
+  if (v >= 1.3) return `温和放量 ${v.toFixed(1)}x${stick}`;
+  if (v >= 0.8) return `量能持平 ${v.toFixed(2)}x${stick}`;
+  return `缩量 ${v.toFixed(2)}x${stick}`;
+}
+
+/* 触发后计划：以突破线为进场，止损取"近10日低"与"线价−7%"较高者，目标 30 日高 */
+function planAt(r, t) {
+  const entry = t && t.dist >= 0 ? t.line * 1.002 : r.price;
+  const lo10 = r.__kl ? Math.min(...r.__kl.slice(-10).map(k => k.l)) : entry * 0.93;
+  const stop = Math.max(Math.min(lo10 * 0.995, entry * 0.985), entry * 0.93);
+  const rr = (r.tp1 - entry) / Math.max(entry - stop, 1e-12);
+  return { entry, stop, tp: r.tp1, rr };
+}
+
+let trigRows = [];
+
+async function buildTrigger() {
+  const tb = $("trigBody"), stat = $("trigStat"), st = $("status");
+  if (!rows.length) {
+    tb.innerHTML = `<tr><td colspan="11" class="muted" style="text-align:center;padding:14px;">先点「🔍 全网埋伏扫描」</td></tr>`;
+    return;
+  }
+  let cands = rows.filter(r => !r.launched && r.score >= 45);
+  if (cands.length < 10) cands = cands.concat(rows.filter(r => !r.launched && r.score < 45 && r.score >= 35));
+  if (cands.length < 3) cands = rows.filter(r => !r.launched).slice(0, 8);
+  cands = cands.sort((a, b) => b.score - a.score).slice(0, 20);
+  if (!cands.length) {
+    tb.innerHTML = `<tr><td colspan="11" class="muted" style="text-align:center;padding:14px;">没有"未启动"的候选（全被 24h 涨幅过滤掉了），把「排除已启动」放宽到 10% 再看</td></tr>`;
+    return;
+  }
+  tb.innerHTML = `<tr><td colspan="11" class="muted" style="text-align:center;padding:14px;">测算 1h / 4h 突破线中…（${cands.length} 个候选）</td></tr>`;
+  const list = []; let done = 0;
+  for (let i = 0; i < cands.length; i += 5) {
+    await Promise.all(cands.slice(i, i + 5).map(async r => {
+      try {
+        const [k1, k4] = await Promise.all([
+          fastK(r.base, "1h", 110),
+          fastK(r.base, "4h", 70),
+        ]);
+        list.push({
+          r,
+          t1: k1 ? winStat(k1, 24, r.price, 2.0, "h") : null,
+          t4: k4 ? winStat(k4, 18, r.price, 6.0, "根(4h)") : null,
+          td: winStat(r.__kl, 20, r.price, 12.0, "日"),
+        });
+      } catch (e) {}
+      done++; st.textContent = `触发测算 ${done}/${cands.length}`;
+    }));
+    await new Promise(res => setTimeout(res, 60));
+  }
+
+  list.forEach(x => { x.tight = tightest([x.t1, x.t4, x.td]); });
+  /* 紧迫度 = 距离 ÷ 该窗口阈值（归一化后 1h 的 1.5% 与 4h 的 4.5% 才等价）；已突破的排到最后 */
+  const urg = x => {
+    const t = x.tight;
+    if (!t) return 999;
+    if (t.dist < 0) return 500 + Math.max(0, -t.dist);
+    return t.dist / t.th;
+  };
+  list.sort((a, b) => urg(a) - urg(b) || b.r.score - a.r.score);
+  trigRows = list;
+
+  const hit = k => list.filter(x => x[k] && x[k].dist >= 0 && x[k].dist <= x[k].th && x.r.score >= 45).length;
+  const c1 = hit("t1"), c4 = hit("t4"), cd = hit("td");
+  /* 只展示"够得着"的：未突破且紧迫度 ≤3（1h 6% / 4h 18% / 日线 36%），已突破且幅度 ≤8% */
+  const show = list.filter(x => x.tight && (x.tight.dist < 0 ? x.tight.dist > -8 : x.tight.dist / x.tight.th <= 3));
+  const hidden = list.length - show.length;
+  const fastest = show.find(x => x.tight.dist >= 0);
+  stat.innerHTML = `
+    <span class="st c1"><b>${c1}</b>1h 内临界（≤2%）</span>
+    <span class="st c2"><b>${c4}</b>4h 内临近（≤6%）</span>
+    <span class="st c3"><b>${cd}</b>日线待突破（≤12%）</span>
+    <span class="st"><b>${list.length}</b>参与测算 · 入选 ${show.length}</span>
+    ${fastest ? `<span class="st">最快：<b style="font-size:14px;color:var(--gold);">${fastest.r.base}</b> 距 ${fastest.tight.dist.toFixed(2)}%</span>` : ""}`;
+
+  tb.innerHTML = "";
+  if (!show.length) {
+    trigRows = [];
+    tb.innerHTML = `<tr><td colspan="11" class="muted" style="text-align:center;padding:14px;">已测算 ${list.length} 个，最近的一个距突破线仍有 ${list.length && list[0].tight ? list[0].tight.dist.toFixed(1) + "%" : "—"}，暂无可触发标的</td></tr>`;
+    return;
+  }
+  for (const x of show) {
+    const r = x.r, t = x.tight;
+    const [g, gc] = trigGrade(r, t);
+    const p = planAt(r, t);
+    const hot = t && t.dist >= 0 && t.dist <= t.th * 0.3;
+    const tr = tb.insertRow();
+    if (hot) tr.className = "rowhot";
+    const rrTxt = p.rr >= 2
+      ? `RR <b>${p.rr.toFixed(1)}</b>`
+      : `<span class="muted">RR ${p.rr.toFixed(1)} 不足2</span>`;
+    tr.innerHTML = `
+      <td><b>${r.base}</b> <span class="muted" style="font-size:10.5px;">$${r.vol >= 1e6 ? (r.vol/1e6).toFixed(1)+"M" : (r.vol/1e3).toFixed(0)+"K"}</span></td>
+      <td class="${gc}">${g}</td>
+      <td>${fmt(r.price)}</td>
+      <td class="${cls(r.chg)}">${pct(r.chg)}</td>
+      <td class="score ${r.score >= 55 ? "gold" : "muted"}">${r.score}</td>
+      ${dzCell(x.t1)}${dzCell(x.t4)}${dzCell(x.td)}
+      <td style="text-align:left;max-width:190px;">${t ? volTxt(t) : "—"}</td>
+      <td class="${r.upside >= 15 ? "gold" : "muted"}">+${r.upside.toFixed(1)}%</td>
+      <td style="text-align:left;max-width:230px;white-space:normal;line-height:1.5;">破 <b>${fmt(p.entry)}</b> 进 · 损 <span class="down">${fmt(p.stop)}</span><br>
+        <span class="muted" style="font-size:10.5px;">目 ${fmt(p.tp)} · ${rrTxt}</span></td>`;
+  }
+  if (hidden > 0) {
+    const hr = tb.insertRow();
+    hr.innerHTML = `<td colspan="11" class="muted" style="text-align:left;padding:10px 6px;">…另有 ${hidden} 个已测算但距突破线更远（紧迫度 &gt;3 倍阈值），不列入"即将触发"，见下方完整排名</td>`;
+  }
+  trigRows = show;
+  st.textContent = `完成 · 扫描 ${rows.length} 个 · 触发测算 ${list.length} 个 · 1h临界 ${c1} · 入选 ${show.length}`;
+  st.className = "status ok";
+}
+
+$("copyTrig").onclick = async function () {
+  if (!trigRows.length) return;
+  const head = ["标的","评级","现价","24h%","评分","1h线","距1h%","4h线","距4h%","日线","距日线%","量能","到30日高%","突破进场","止损","目标","RR"];
+  const lines = [head.join("\t")];
+  trigRows.forEach(x => {
+    const r = x.r, t = x.tight, p = planAt(r, t);
+    lines.push([r.base, trigGrade(r, t)[0], r.price, r.chg.toFixed(2), r.score,
+      x.t1 ? x.t1.line : "", x.t1 ? x.t1.dist.toFixed(2) : "",
+      x.t4 ? x.t4.line : "", x.t4 ? x.t4.dist.toFixed(2) : "",
+      x.td ? x.td.line : "", x.td ? x.td.dist.toFixed(2) : "",
+      t ? volTxt(t) : "", r.upside.toFixed(1), p.entry, p.stop, p.tp, p.rr.toFixed(2)].join("\t"));
+  });
+  try {
+    await navigator.clipboard.writeText(lines.join("\n"));
+    this.textContent = "✅ 已复制";
+    setTimeout(() => this.textContent = "📋 复制表格", 1800);
+  } catch (e) { this.textContent = "复制失败"; }
+};
+
+document.querySelectorAll("#mainTable th").forEach(th => th.onclick = () => {
+  const k = th.dataset.k; if (!k) return;
+  sortDir = (sortKey === k) ? -sortDir : -1; sortKey = k; render();
+});
+
+$("scan").onclick = scan;
+$("costFilter").onchange = render;
+$("costWin").onchange = () => {
+  if (!rows.length) return;
+  rows = rows.map(r => r.__kl ? Object.assign(analyze(r.__c, r.__kl, r.__oi),
+    { __c: r.__c, __kl: r.__kl, __oi: r.__oi }) : r);
+  render();
+};
+let auto = null;
+$("autoBtn").onclick = function () {
+  if (auto) { clearInterval(auto); auto = null; this.textContent = "▶ 启动自动"; }
+  else {
+    const iv = +$("autoIv").value;
+    auto = setInterval(scan, iv * 1000);
+    this.textContent = `⏸ 停止(${iv}s)`;
+    scan();
+  }
+};
+$("autoIv").onchange = () => { if (auto) { clearInterval(auto); auto = setInterval(scan, +$("autoIv").value * 1000); $("autoBtn").textContent = `⏸ 停止(${$("autoIv").value}s)`; } };
+</script>
+</body>
+</html>

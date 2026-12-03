@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>衍生品拉盘扫描器 · 七所聚合 OI / 费率 / 爆仓</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--border:#30363d;--text:#e6edf3;--muted:#8b949e;--up:#f85149;--down:#3fb950;--accent:#58a6ff;--warn:#d29922;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:18px;max-width:1440px;margin:0 auto;font-size:14px;}
+  h1{font-size:20px;margin-bottom:4px;}
+  .sub{color:var(--muted);font-size:12.5px;margin-bottom:12px;line-height:1.6;}
+  .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-bottom:12px;}
+  select,button{background:#21262d;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 12px;font-size:13px;cursor:pointer;}
+  button:hover,select:hover{border-color:var(--accent);}
+  .status{font-size:12.5px;color:var(--muted);margin-left:auto;}
+  .status.ok{color:var(--down);}.status.err{color:var(--up);}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:12px;}
+  .card h2{font-size:14px;color:var(--accent);margin-bottom:10px;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th,td{padding:6px 5px;border-bottom:1px solid #21262d;text-align:right;white-space:nowrap;}
+  th{color:var(--muted);font-weight:500;position:sticky;top:0;background:var(--panel);cursor:pointer;}
+  th:first-child,td:first-child{text-align:left;}
+  tr:hover td{background:#1c2129;}
+  .up{color:var(--up);}.down{color:var(--down);}.muted{color:var(--muted);}.gold{color:#e3b341;}
+  .badge{display:inline-block;padding:1px 7px;border-radius:9px;font-size:11px;font-weight:600;}
+  .b-strong{background:rgba(248,81,73,.18);color:var(--up);}
+  .b-mid{background:rgba(210,153,34,.15);color:var(--warn);}
+  .b-weak{background:rgba(139,148,158,.15);color:var(--muted);}
+  .b-short{background:rgba(63,185,80,.15);color:var(--down);}
+  .score{font-weight:700;}
+  .note{font-size:12px;color:var(--muted);line-height:1.8;}
+  .disclaimer{border-left:3px solid var(--warn);padding-left:10px;}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;}
+  .chip{font-size:11.5px;padding:3px 9px;border-radius:10px;border:1px solid var(--border);color:var(--muted);}
+  .chip.ok{color:var(--down);border-color:rgba(63,185,80,.4);}
+  .chip.bad{color:var(--up);border-color:rgba(248,81,73,.35);}
+  #liqSummary{display:flex;gap:18px;flex-wrap:wrap;align-items:baseline;margin-bottom:8px;}
+  #liqSummary .num{font-size:19px;font-weight:700;}
+  .pill{font-size:11px;color:var(--muted);border:1px solid var(--border);border-radius:8px;padding:1px 7px;display:inline-block;}
+  .mini-tb td{padding:4px 5px;}
+  .legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;font-size:12.5px;}
+  .legend div{border-left:3px solid var(--accent);padding:6px 10px;background:#1c2129;border-radius:0 6px 6px 0;}
+  .legend b{color:var(--accent);}
+</style>
+</head>
+<body>
+  <h1>🚀 衍生品拉盘扫描器（七所聚合）</h1>
+  <div class="sub">币安 / OKX / Bybit / Bitget / MEXC / KuCoin / Gate 融合：全网成交额与资金费率加权，OI 优先币安、失败自动切 Gate，爆仓取币安全网 WebSocket。涨红跌绿。</div>
+
+  <div class="bar">
+    <label>扫描范围
+      <select id="topN"><option value="20">全网 Top 20</option><option value="40" selected>Top 40</option><option value="80">Top 80</option></select>
+    </label>
+    <label>OI 窗口
+      <select id="win"><option value="2">1 小时</option><option value="5" selected>4 小时</option><option value="13">12 小时</option></select>
+    </label>
+    <button id="scan">🔍 全网扫描</button>
+    <button id="autoBtn">▶ 自动(60s)</button>
+    <span id="status" class="status">就绪</span>
+  </div>
+
+  <div class="card">
+    <h2>🔌 交易所数据覆盖</h2>
+    <div class="chips" id="chips"></div>
+    <div class="note" style="margin-bottom:8px;">若提示 <b>451 地区封锁</b>：当前出口 IP 所在国被该所禁止，需换节点国家（推荐 <b>土耳其 / 日本 / 中国台湾 / 阿联酋</b>）；<b>超时 / 不可达</b>多为节点不稳定或域名被墙（已自动尝试备用域名）。</div>
+    <div class="note">成交额/费率来自全部可用交易所的加权合成；OI 与爆仓为单所能力（币安优先），已在下表用小字标注来源。</div>
+  </div>
+
+  <div class="card">
+    <h2>⚡ 实时爆仓（币安全网 WebSocket）</h2>
+    <div id="liqSummary">
+      <span>空头爆仓: <span class="num up" id="liqShort">--</span></span>
+      <span>多头爆仓: <span class="num down" id="liqLong">--</span></span>
+      <span>最热: <span id="liqHot" class="muted">--</span></span>
+      <span id="wsState" class="pill">WS 未连接</span>
+    </div>
+    <table class="mini-tb"><thead><tr><th>币种</th><th>多头爆仓</th><th>空头爆仓</th><th>备注</th></tr></thead><tbody id="liqTable"></tbody></table>
+    <div class="note" style="margin-top:8px;">空头爆仓 = 轧空燃料；多头爆仓 = 插针砸盘。爆仓流仅币安，其他所不提供公开逐笔强平。</div>
+  </div>
+
+  <div class="card">
+    <h2>📋 候选榜（点击表头排序）</h2>
+    <div style="overflow:auto;max-height:520px;">
+      <table id="mainTable">
+        <thead><tr>
+          <th data-k="base">币种</th><th data-k="price">合成价</th><th data-k="chg">24h</th>
+          <th data-k="nEx">所数</th><th data-k="oiChg">OI变化</th><th data-k="oiUsd">持仓额</th>
+          <th data-k="fund">费率(加权)</th><th data-k="t2Share">二线占比</th><th data-k="maxDev">价格偏离</th>
+          <th data-k="liq">爆仓</th><th data-k="score">评分</th>
+          <th data-k="entry">进场</th><th data-k="stop">止损</th><th data-k="target">目标2R</th><th>解读</th>
+        </tr></thead>
+        <tbody id="rankBody"><tr><td colspan="15" class="muted" style="text-align:center;padding:20px;">点击「全网扫描」</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+    <div class="card">
+      <h2>🧭 OI × 价格 四象限</h2>
+      <div class="legend">
+        <div><b>OI↑ 价↑</b> 多头进场，上涨有支撑</div>
+        <div><b>OI↓ 价↑</b> 空头回补/轧空，拉升最猛</div>
+        <div><b>OI↑ 价↓</b> 空头打压，警惕下杀</div>
+        <div><b>OI↓ 价↓</b> 多头离场/爆仓，出清</div>
+      </div>
+      <div class="note" style="margin-top:10px;">新增跨所信号：<b>二线占比 &gt;60% + 价格偏离 &gt;0.5%</b> 说明价格由局部资金主导，配合负费率与大额空头爆仓，即典型"小所拉盘"结构。</div>
+    </div>
+    <div class="card disclaimer">
+      <h2>⚠️ 评分与风险</h2>
+      <div class="note">
+        评分 = OI×价格象限(±3) + 费率空间(-2~+2) + 空头爆仓(+3) + 二线占比/跨所偏离(+1~2) + 量能(0~1)。进场=合成价，止损=近10小时低点与 −2×ATR 取保守者，目标 2R。数据为公开接口拼合，各所统计口径略有差异；<b>仅供学习，不构成投资建议</b>。
+      </div>
+    </div>
+  </div>
+
+<script src="js/agg.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const fmtB = v => v >= 1e8 ? (v/1e8).toFixed(2)+"亿" : v >= 1e4 ? (v/1e4).toFixed(1)+"万" : v.toFixed(0);
+const fmt = v => v >= 1000 ? v.toLocaleString("en-US",{maximumFractionDigits:0}) : v >= 1 ? v.toFixed(4) : v.toPrecision(4);
+const cls = v => v > 0 ? "up" : v < 0 ? "down" : "muted";
+const pct = v => (v>0?"+":"") + v.toFixed(2) + "%";
+
+async function jget(url, ms = 10000) {
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), ms);
+  try { const r = await fetch(url, { signal: ctrl.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); }
+  finally { clearTimeout(t); }
+}
+
+/* OI：币安优先，失败切 Gate */
+async function fetchOI(base, win) {
+  try {
+    const d = await jget(`https://fapi.binance.com/futures/data/openInterestHist?symbol=${base}USDT&period=1h&limit=24`);
+    if (d && d.length > win) {
+      const s = d.slice(-win);
+      return { chg: (+s[s.length-1].sumOpenInterest / +s[0].sumOpenInterest - 1) * 100,
+               usd: +s[s.length-1].sumOpenInterestValue, src: "币安" };
+    }
+  } catch (e) {}
+  try {
+    const d = await jget(`https://api.gateio.ws/api/v4/futures/usdt/contract_stats?contract=${base}_USDT&interval=1h&limit=24`);
+    if (d && d.length > win) {
+      const s = d.slice(-win);
+      return { chg: (+s[s.length-1].open_interest / +s[0].open_interest - 1) * 100,
+               usd: +s[s.length-1].open_interest_usd, src: "Gate" };
+    }
+  } catch (e) {}
+  return null;
+}
+
+/* 1h K线：币安优先，失败切 Gate（ATR / 摆动高低点） */
+async function fetchKL(base) {
+  try {
+    const d = await jget(`https://fapi.binance.com/fapi/v1/klines?symbol=${base}USDT&interval=1h&limit=24`);
+    return d.map(k => ({ h: +k[2], l: +k[3], c: +k[4] }));
+  } catch (e) {}
+  try {
+    const d = await jget(`https://api.gateio.ws/api/v4/futures/usdt/candlesticks?contract=${base}_USDT&interval=1h&limit=24`);
+    return d.map(k => ({ h: +k.h, l: +k.l, c: +k.c }));
+  } catch (e) {}
+  return null;
+}
+
+let rows = [], sortKey = "score", sortDir = -1, scanning = false;
+
+async function scan() {
+  if (scanning) return;
+  scanning = true;
+  const st = $("status"); st.className = "status"; st.textContent = "聚合七所行情...";
+  try {
+    const { data: agg, status } = await AGG.loadTickers(true);
+    $("chips").innerHTML = status.map(c =>
+      `<span class="chip ${c.ok ? "ok" : "bad"}" title="${c.err || ""}">${c.name} ${c.ok ? "✓" : "✗ " + (c.err || "")}</span>`).join("") +
+      `<span class="chip">覆盖 ${status.filter(c => c.ok).length}/7 所</span>`;
+    if (!status.some(c => c.ok)) { st.textContent = "全部交易所不可达，请开代理"; st.className = "status err"; scanning = false; return; }
+
+    const win = +$("win").value;
+    const universe = Object.values(agg).sort((a,b) => b.vol - a.vol).slice(0, +$("topN").value);
+    const out = []; let done = 0;
+
+    for (let i = 0; i < universe.length; i += 6) {
+      await Promise.all(universe.slice(i, i+6).map(async c => {
+        try {
+          const [oi, kl] = await Promise.all([fetchOI(c.base, win), fetchKL(c.base)]);
+          let lo10 = null, hi10 = null, atrV = null;
+          if (kl && kl.length > 15) {
+            const hs = kl.map(k => k.h), ls = kl.map(k => k.l), cs = kl.map(k => k.c);
+            lo10 = Math.min(...ls.slice(-10)); hi10 = Math.max(...hs.slice(-10));
+            let tr = 0, cnt = 0;
+            for (let j = Math.max(1, cs.length - 14); j < cs.length; j++) {
+              tr += Math.max(hs[j]-ls[j], Math.abs(hs[j]-cs[j-1]), Math.abs(ls[j]-cs[j-1])); cnt++;
+            }
+            atrV = tr / cnt;
+          }
+          out.push({
+            base: c.base, price: c.price, chg: c.chg, vol: c.vol, nEx: c.nEx,
+            t2Share: c.t2Share, maxDev: c.maxDev, risk: c.risk, topEx: c.topEx, topShare: c.topShare,
+            fund: c.fund, oiChg: oi ? oi.chg : null, oiUsd: oi ? oi.usd : null, oiSrc: oi ? oi.src : "—",
+            liq: liqByBase[c.base] || 0, lo10, hi10, atrV,
+          });
+        } catch (e) {}
+        done++; st.textContent = `分析 OI ${done}/${universe.length}`;
+      }));
+      await new Promise(r => setTimeout(r, 120));
+    }
+
+    out.forEach(r => { r.score = scoreRow(r); addPlan(r); });
+    rows = out;
+    st.textContent = `完成 · ${out.length} 个币 · 聚合自 ${status.filter(c=>c.ok).length} 家交易所`;
+    st.className = "status ok";
+    render();
+  } catch (e) {
+    st.textContent = "聚合失败：" + e.message;
+    st.className = "status err";
+  }
+  scanning = false;
+}
+
+function scoreRow(r) {
+  let s = 0; const n = [];
+  if (r.oiChg != null) {
+    if (r.oiChg > 2 && r.chg > 2) { s += 3; n.push("OI↑价↑多头进场"); }
+    else if (r.oiChg < -2 && r.chg > 2) { s += 3; n.push("OI↓价↑轧空"); }
+    else if (r.oiChg > 2 && r.chg < -2) { s -= 2; n.push("OI↑价↓空头打压"); }
+    else if (r.oiChg < -2 && r.chg < -2) { s -= 1; n.push("OI↓价↓多头离场"); }
+  }
+  if (r.fund != null) {
+    if (r.fund < -0.01) { s += 2; n.push("负费率"); }
+    else if (r.fund < 0.03) { s += 1; n.push("多头未挤"); }
+    else if (r.fund > 0.1) { s -= 2; n.push("费率过热"); }
+  }
+  if (r.liq > 3e5) { s += 3; n.push("空头爆仓中"); }
+  else if (r.liq > 5e4) { s += 1; n.push("有空头爆仓"); }
+  if (r.nEx >= 3 && r.t2Share >= 60 && r.maxDev >= 0.5 && r.chg > 0) { s += 2; n.push("小所主导拉升"); }
+  else if (r.nEx >= 3 && r.t2Share >= 60) { s += 1; n.push("二线所主导"); }
+  if (r.vol / Math.max(r.oiUsd || 1, 1) > 5) { s += 1; n.push("量能活跃"); }
+  r.notes = n;
+  return s;
+}
+
+function addPlan(r) {
+  r.entry = null; r.stop = null; r.target = null;
+  if (r.atrV == null || !r.price) return;
+  if (r.score >= 4) {
+    r.entry = r.price;
+    r.stop = Math.min(r.lo10 != null ? r.lo10 * 0.998 : r.price - 3 * r.atrV, r.price - 2 * r.atrV);
+    r.target = r.entry + 2 * (r.entry - r.stop);
+  } else if (r.score <= -3) {
+    r.entry = r.price;
+    r.stop = Math.max(r.hi10 != null ? r.hi10 * 1.002 : r.price + 3 * r.atrV, r.price + 2 * r.atrV);
+    r.target = r.entry - 2 * (r.stop - r.entry);
+  }
+}
+
+function badge(s) {
+  if (s >= 8) return `<span class="badge b-strong">强拉盘候选</span>`;
+  if (s >= 4) return `<span class="badge b-mid">偏多</span>`;
+  if (s <= -3) return `<span class="badge b-short">偏空回避</span>`;
+  return `<span class="badge b-weak">中性</span>`;
+}
+
+function render() {
+  rows.sort((a,b) => (a[sortKey] > b[sortKey] ? 1 : -1) * sortDir);
+  const tb = $("rankBody"); tb.innerHTML = "";
+  for (const r of rows) {
+    const tr = tb.insertRow();
+    tr.innerHTML = `
+      <td><b>${r.base}</b></td>
+      <td>${fmt(r.price)}</td>
+      <td class="${cls(r.chg)}">${pct(r.chg)}</td>
+      <td class="muted">${r.nEx}</td>
+      <td class="${cls(r.oiChg)}">${r.oiChg != null ? pct(r.oiChg) : "—"}<br><span class="muted" style="font-size:10px;">${r.oiSrc}</span></td>
+      <td class="muted">${r.oiUsd ? "$"+fmtB(r.oiUsd) : "—"}</td>
+      <td class="${r.fund > 0.1 ? "down" : r.fund != null && r.fund < -0.01 ? "up" : "muted"}">${r.fund != null ? r.fund.toFixed(4)+"%" : "—"}</td>
+      <td class="${r.t2Share >= 60 && r.nEx >= 3 ? "gold" : "muted"}">${r.nEx >= 2 ? r.t2Share.toFixed(0) + "%" : "—"}</td>
+      <td class="${r.maxDev >= 0.5 ? "up" : "muted"}">${r.maxDev.toFixed(2)}%</td>
+      <td class="${r.liq > 0 ? "up" : "muted"}">${r.liq > 0 ? fmtB(r.liq) : "-"}</td>
+      <td><span class="score ${cls(r.score)}">${(r.score>0?"+":"")+r.score}</span> ${badge(r.score)}</td>
+      <td>${r.entry ? fmt(r.entry) : "—"}</td>
+      <td class="down">${r.stop ? fmt(r.stop) : "—"}</td>
+      <td class="up">${r.target ? fmt(r.target) : "—"}</td>
+      <td class="muted" style="text-align:left;max-width:190px;">${r.notes.join(" / ") || "—"}</td>`;
+  }
+}
+document.querySelectorAll("#mainTable th").forEach(th => th.onclick = () => {
+  const k = th.dataset.k; if (!k) return;
+  sortDir = (sortKey === k) ? -sortDir : -1; sortKey = k; render();
+});
+
+/* ================= 币安爆仓流 ================= */
+const liqByBase = {};
+let liqLong = 0, liqShort = 0, hot = {}, ws = null;
+function connectWS() {
+  try {
+    ws = new WebSocket("wss://fstream.binance.com/stream?streams=!forceOrder@arr");
+    $("wsState").textContent = "WS 连接中...";
+    ws.onopen = () => { $("wsState").textContent = "WS 已连接（币安实时）"; };
+    ws.onmessage = ev => {
+      const d = JSON.parse(ev.data).data; if (!d || !d.o) return;
+      const o = d.o, usd = +o.q * +o.p, base = AGG.norm(o.s);
+      const isShort = o.S === "SELL";
+      isShort ? liqShort += usd : liqLong += usd;
+      if (isShort) liqByBase[base] = (liqByBase[base] || 0) + usd;
+      hot[base] = (hot[base] || 0) + usd;
+      $("liqShort").textContent = "$" + fmtB(liqShort);
+      $("liqLong").textContent = "$" + fmtB(liqLong);
+      renderLiq();
+    };
+    ws.onclose = ws.onerror = () => { $("wsState").textContent = "WS 断开·5s重连"; setTimeout(connectWS, 5000); };
+  } catch (e) { $("wsState").textContent = "WS 不可用"; }
+}
+function renderLiq() {
+  const arr = Object.entries(hot).sort((a,b) => b[1]-a[1]).slice(0, 8);
+  $("liqTable").innerHTML = arr.map(([b, v]) =>
+    `<tr><td><b>${b}</b></td><td class="muted">—</td><td class="up">$${fmtB(v)}</td><td class="muted">空头强平累计</td></tr>`).join("");
+  $("liqHot").textContent = arr[0] ? `${arr[0][0]} ($${fmtB(arr[0][1])})` : "--";
+}
+setInterval(renderLiq, 5000);
+
+$("scan").onclick = scan;
+let auto = null;
+$("autoBtn").onclick = function () {
+  if (auto) { clearInterval(auto); auto = null; this.textContent = "▶ 自动(60s)"; }
+  else { auto = setInterval(scan, 60000); this.textContent = "⏸ 停止自动"; scan(); }
+};
+connectWS();
+</script>
+</body>
+</html>

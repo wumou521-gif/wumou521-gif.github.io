@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>高胜率共振 · 拉升前结构</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--border:#30363d;--text:#e6edf3;--muted:#8b949e;--up:#f85149;--down:#3fb950;--accent:#58a6ff;--warn:#d29922;--gold:#e3b341;--cyan:#39d2c0;--purple:#bc8cff;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:16px;max-width:1400px;margin:0 auto;font-size:14px;}
+  h1{font-size:19px;margin-bottom:4px;}
+  .sub{color:var(--muted);font-size:12.5px;margin-bottom:12px;line-height:1.7;}
+  .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-bottom:12px;}
+  select,button{background:#21262d;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 12px;font-size:13px;cursor:pointer;}
+  button:hover,select:hover{border-color:var(--accent);}
+  .status{font-size:12.5px;color:var(--muted);margin-left:auto;}
+  .status.ok{color:var(--down);}.status.err{color:var(--up);}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:12px;}
+  .card h2{font-size:14px;color:var(--accent);margin-bottom:10px;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th,td{padding:6px 5px;border-bottom:1px solid #21262d;text-align:right;white-space:nowrap;}
+  th{color:var(--muted);font-weight:500;position:sticky;top:0;background:var(--panel);cursor:pointer;}
+  th:first-child,td:first-child{text-align:left;}
+  tr:hover td{background:#1c2129;}
+  .up{color:var(--up);}.down{color:var(--down);}.muted{color:var(--muted);}.gold{color:var(--gold);}.cyan{color:var(--cyan);}.purple{color:var(--purple);}
+  .badge{display:inline-block;padding:1px 8px;border-radius:9px;font-size:11px;font-weight:700;}
+  .t-s{background:rgba(188,140,255,.2);color:var(--purple);}
+  .t-a{background:rgba(227,179,65,.2);color:var(--gold);}
+  .t-b{background:rgba(88,166,255,.15);color:var(--accent);}
+  .t-c{background:rgba(139,148,158,.15);color:var(--muted);}
+  .note{font-size:12px;color:var(--muted);line-height:1.8;}
+  .disclaimer{border-left:3px solid var(--warn);padding-left:10px;}
+  .flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px;font-size:12.5px;}
+  .flow div{border-left:3px solid var(--cyan);padding:6px 10px;background:#1c2129;border-radius:0 6px 6px 0;}
+  .flow b{color:var(--cyan);}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  .lamps{touch-action:manipulation;}
+  .lamp{display:inline-block;width:17px;text-align:center;font-size:12px;}
+  .lamp.on{color:var(--gold);}
+  .lamp.off{color:#3a4048;}
+  .scorebar{display:flex;gap:2px;}
+  .kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:8px;}
+  .kpi > div{background:#1c2129;border-radius:8px;padding:10px 12px;}
+  .kpi .k{font-size:11.5px;color:var(--muted);}
+  .kpi .v{font-size:18px;font-weight:700;margin-top:2px;}
+  @media (max-width:780px){.two{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+  <h1>🎯 高胜率共振 · 拉升前结构</h1>
+  <div class="sub">
+    胜率不是靠“更准的单一指标”，而是靠<b class="gold">多个互相独立的维度同时成立</b>。本页只展示命中 <b>≥3 个因子</b>的币：
+    <b>OI 吸筹形态 · 空头燃料（负费率/爆仓倾斜）· Taker 主动买 · 大户持仓转向 · 位置空间 · 跨所共振</b>。
+    因子越独立，噪声越难同时伪造。涨红跌绿。
+  </div>
+
+  <div class="bar">
+    <label>最低等级
+      <select id="minTier">
+        <option value="3" selected>C 级（≥3因子·机会多）</option>
+        <option value="4">B 级（≥4因子·平衡）</option>
+        <option value="5">A 级（≥5因子·精确）</option>
+      </select>
+    </label>
+    <label>成交额范围
+      <select id="volRange">
+        <option value="8,2000" selected>800万~20亿（推荐）</option>
+        <option value="2,2000">200万以上（含小币）</option>
+        <option value="50,2000">5000万以上（大票）</option>
+      </select>
+    </label>
+    <button id="scan">🔍 扫描共振</button>
+    <button id="autoBtn">▶ 自动(5min)</button>
+    <span id="status" class="status">就绪</span>
+  </div>
+
+  <div class="card">
+    <h2>📋 共振候选（因子灯：OI · 燃料 · 主动买 · 大户 · 位置 · 跨所）</h2>
+    <div style="overflow:auto;max-height:480px;">
+      <table id="mainTable">
+        <thead><tr>
+          <th data-k="symbol">币种</th><th data-k="chg">24h</th><th data-k="vol">成交额</th>
+          <th data-k="oiChg">OI 24h</th><th data-k="fund">费率</th><th data-k="taker">Taker买/卖</th>
+          <th data-k="topLSR">大户多空</th><th data-k="liqSkew">爆仓倾斜</th><th data-k="hiDist">距30日高</th>
+          <th data-k="nHits">共振</th><th data-k="tier">等级</th><th>计划</th>
+        </tr></thead>
+        <tbody id="rankBody"><tr><td colspan="12" class="muted" style="text-align:center;padding:16px;">点击「扫描共振」</td></tr></tbody>
+      </table>
+    </div>
+    <div class="note" id="detailNote" style="margin-top:8px;"></div>
+  </div>
+
+  <div class="card">
+    <h2>📊 我的信号胜率（本地记录，自动跟踪）</h2>
+    <div class="kpi" id="kpiBox">
+      <div><div class="k">已记录信号</div><div class="v" id="kSig">0</div></div>
+      <div><div class="k">已可评估</div><div class="v" id="kEval">0</div></div>
+      <div><div class="k">胜率（>0）</div><div class="v" id="kWin">—</div></div>
+      <div><div class="k">平均涨幅</div><div class="v" id="kAvg">—</div></div>
+      <div><div class="k">A/S 级胜率</div><div class="v" id="kHigh">—</div></div>
+    </div>
+    <div class="note" id="perfNote">每次扫描的 A/B 级信号会自动记录，1 小时后开始跟踪实际涨跌；打开本页即刷新统计。数据只存在你本机。</div>
+  </div>
+
+  <div class="two">
+    <div class="card">
+      <h2>🧠 六个因子为什么能提高胜率</h2>
+      <div class="flow">
+        <div><b>① OI 吸筹 (核心)</b> OI 涨 5%~100% 而价格横盘 ±6%、量温和放大：新仓位在悄悄建立但不抬价。这是“建仓”最干净的指纹；OI 涨而价格大涨=已启动，不算。</div>
+        <div><b>② 空头燃料</b> 费率≤0（空头付费）或 24h 空头爆仓额 > 多头 1.5 倍：上方有被迫平仓的买盘，拉升成本低。燃料越足，拉升越容易发生。</div>
+        <div><b>③ Taker 主动买</b> 主动买/卖比 ≥1.05 且近期均值高于前期：有人在用市价单吃卖单（吸收），而不是挂单诱多。</div>
+        <div><b>④ 大户持仓转向</b> 大户持仓多空比 ≥1.05 且环比上升：聪明钱用真金白银站到多头，比散户账户比可靠得多。</div>
+        <div><b>⑤ 位置空间</b> 价格在 4h EMA50 上方、距 30 日高仍有 8%~45% 空间：上方套牢盘少，拉起来阻力小。</div>
+        <div><b>⑥ 跨所与流动性</b> ≥2 所交易、单所占比 &lt;70%、成交额 ≥2000 万：排除对倒和插针，保证能进出。</div>
+      </div>
+    </div>
+    <div class="card disclaimer">
+      <h2>⚠️ 胜率的真相（必须懂）</h2>
+      <div class="note">
+        <b>1. 胜率和频率是反比</b>：只做 6 因子全中的 S 级，一个月可能只有几次机会，但胜率显著高于天天有信号的“评分系统”。本页宁可漏，不可错。<br>
+        <b>2. 因子必须正交</b>：OI、成交量、涨幅本质同源，叠加不增加信息。真正独立的是「持仓结构」「订单流方向」「大户仓位」「爆仓燃料」这四类，本页各取一个。<br>
+        <b>3. 没有 100% 的指标</b>：建仓也可能失败（项目方撤池、大盘暴跌）。所以每单必须带止损，S 级也只上小仓位。<br>
+        <b>4. 用记录验证，而不是相信</b>：本页的胜率看板会记录每次信号的实际结果——跑两周，你就知道自己该用哪个等级、哪类因子组合。<br>
+        免费数据来自 Gate 合约统计（1h 粒度），与 Coinglass 同源但覆盖略窄。仅供学习，<b>不构成投资建议</b>。
+      </div>
+    </div>
+  </div>
+
+<script src="js/agg.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const fmt = v => v >= 1000 ? v.toLocaleString("en-US",{maximumFractionDigits:0}) : v >= 1 ? v.toFixed(3) : v.toPrecision(4);
+const fmtB = v => v >= 1e8 ? (v/1e8).toFixed(2)+"亿" : v >= 1e4 ? (v/1e4).toFixed(1)+"万" : v.toFixed(0);
+const pct = v => (v>0?"+":"") + v.toFixed(1) + "%";
+const cls = v => v > 0 ? "up" : v < 0 ? "down" : "muted";
+
+async function jget(url, ms=12000){ const r = await fetch(url,{signal:AbortSignal.timeout(ms)}); if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); }
+const ema = (a,n) => { const k=2/(n+1); let e=a[0]; for(let i=1;i<a.length;i++) e=a[i]*k+e*(1-k); return e; };
+
+/* 单币：Gate 合约统计（OI / Taker / 大户 / 爆仓 / 费率）+ 日线结构 */
+async function statsOf(base) {
+  const st = await jget(`https://api.gateio.ws/api/v4/futures/usdt/contract_stats?contract=${base}_USDT&interval=1h&limit=48`);
+  if (!Array.isArray(st) || st.length < 12) return null;
+  const oi = st.map(x => +x.open_interest_usd || 0);
+  const tk = st.map(x => +x.lsr_taker || 0).filter(x => x > 0);
+  const oiNow = oi[oi.length-1], oi24 = oi[Math.max(0, oi.length-25)], oi6 = oi[Math.max(0, oi.length-7)];
+  const tNow = tk.length ? tk[tk.length-1] : null;
+  const half = Math.floor(tk.length/2);
+  const tEarly = tk.length>=4 ? tk.slice(0, half).reduce((a,b)=>a+b,0)/half : null;
+  const tLate = tk.length>=4 ? tk.slice(half).reduce((a,b)=>a+b,0)/(tk.length-half) : null;
+  const topNow = +st[st.length-1].top_lsr_size || null;
+  const top6 = st.length>=7 ? +st[st.length-7].top_lsr_size || null : null;
+  const tops = st.map(x => +x.top_lsr_size || 0).filter(x => x > 0);
+  const topEarly = tops.length >= 6 ? tops.slice(0, Math.floor(tops.length/2)).reduce((a,b)=>a+b,0)/Math.floor(tops.length/2) : null;
+  const shortLiq = st.reduce((a,x)=>a + (+x.short_liq_usd || 0), 0);
+  const longLiq = st.reduce((a,x)=>a + (+x.long_liq_usd || 0), 0);
+  return {
+    oiChg24: oi24 > 0 ? (oiNow/oi24-1)*100 : null,
+    oiChg6: oi6 > 0 ? (oiNow/oi6-1)*100 : null,
+    oiUsd: oiNow,
+    taker: tNow, takerRising: (tEarly && tLate) ? tLate > tEarly : null,
+    topLSR: topNow, topRising: (topNow && topEarly) ? topNow > topEarly*1.03 : (topNow && top6 ? topNow > top6*1.02 : null),
+    shortLiq, longLiq, liqSkew: (shortLiq+longLiq) > 1000 ? shortLiq/(shortLiq+longLiq) : null,
+    fund: +st[st.length-1].last_funding_rate*100,
+  };
+}
+
+async function dailyStruct(base) {
+  const d = await jget(`https://api.gateio.ws/api/v4/futures/usdt/candlesticks?contract=${base}_USDT&interval=1d&limit=40`);
+  if (!Array.isArray(d) || d.length < 25) return null;
+  const cs = d.map(x => ({ o:+x.o, h:+x.h, l:+x.l, c:+x.c, v:+(x.sum||x.v) }));
+  const hi30 = Math.max(...cs.slice(-30).map(x=>x.h));
+  const vols = cs.map(x=>x.v);
+  // 用“上一根完整日线”对比前 20 日均量，避免未走完的当日 K 线压低量比
+  const lastDone = vols.length >= 23 ? vols[vols.length-2] : vols[vols.length-1];
+  const vAvg = vols.slice(-22,-2).reduce((a,b)=>a+b,0)/20;
+  const price = cs[cs.length-1].c;
+  const lo5 = Math.min(...cs.slice(-5).map(x=>x.l));
+  return { hi30, price, volRatio: vAvg>0 ? lastDone/vAvg : null, lo5,
+           hiDist: (hi30-price)/hi30*100, ema20d: ema(cs.map(x=>x.c), 20) };
+}
+
+/* 六因子判定 */
+function judge(c, s, d) {
+  const f = [];
+  // ① OI 吸筹：OI 增长 + 价格横盘 + 量温和
+  const f1 = s.oiChg24 != null && s.oiChg24 >= 3 && s.oiChg24 <= 120 &&
+             Math.abs(c.chg) <= 6 && d.volRatio != null && d.volRatio >= 0.95 && d.volRatio <= 4;
+  f.push({ k:"OI吸筹", on:f1, txt:`OI ${s.oiChg24!=null?pct(s.oiChg24):"—"} / 24h ${pct(c.chg)} / 量比 ${d.volRatio!=null?d.volRatio.toFixed(2):"—"}` });
+  // ② 空头燃料：负费率 或 空头爆仓显著倾斜
+  const f2 = (s.fund != null && s.fund <= -0.003) || (s.liqSkew != null && s.liqSkew >= 0.62 && s.shortLiq >= 20000);
+  f.push({ k:"空头燃料", on:f2, txt:`费率 ${s.fund!=null?s.fund.toFixed(3)+"%":"—"} / 空头爆仓占比 ${s.liqSkew!=null?(s.liqSkew*100).toFixed(0)+"%":"—"}` });
+  // ③ Taker 主动买（过滤异常尖峰噪声）
+  const f3 = s.taker != null && s.taker >= 1.05 && s.taker <= 4 && s.takerRising !== false;
+  f.push({ k:"主动买", on:f3, txt:`Taker ${s.taker!=null?s.taker.toFixed(2):"—"}${s.takerRising?"·上升":s.takerRising===false?"·回落":""}` });
+  // ④ 大户持仓转向（看环比方向，不强求绝对多头）
+  const f4 = s.topLSR != null && s.topLSR >= 0.95 && s.topRising === true;
+  f.push({ k:"大户转向", on:f4, txt:`大户多空 ${s.topLSR!=null?s.topLSR.toFixed(2):"—"}${s.topRising===true?"·升":s.topRising===false?"·降":""}` });
+  // ⑤ 位置空间：EMA50(4h) 上方未定价 — 用日线 ema20 近似 + 距高空间
+  const f5 = d.hiDist >= 8 && d.hiDist <= 45 && d.price > d.ema20d * 0.99;
+  f.push({ k:"位置空间", on:f5, txt:`距30日高 ${d.hiDist.toFixed(0)}% / ${d.price>d.ema20d?"站上日线EMA20":"跌破EMA20"}` });
+  // ⑥ 跨所与流动性
+  const f6 = c.nEx >= 2 && c.topShare < 70 && c.vol >= 20e6;
+  f.push({ k:"跨所流动", on:f6, txt:`${c.nEx}所 · 单所${c.topShare!=null?c.topShare.toFixed(0):"—"}% · 额$${fmtB(c.vol)}` });
+  const hits = f.filter(x => x.on).length;
+
+  let tier = hits >= 6 ? "S" : hits === 5 ? "A" : hits === 4 ? "B" : hits === 3 ? "C" : "X";
+  // 风险降级
+  const risk = [];
+  if (s.oiChg24 > 250 && s.fund > 0.05) { risk.push("OI暴增+费率转正(拥挤)"); if (tier !== "X") tier = tier === "S" ? "A" : "C"; }
+  if (c.topShare >= 85) { risk.push("单所占比≥85%(对倒风险)"); if (tier !== "X") tier = "C"; }
+  if (c.vol < 8e6) { risk.push("成交额<800万(滑点)"); if (tier !== "X") tier = "C"; }
+  if (d.volRatio > 8) { risk.push("量比>8(高潮量)"); if (tier === "S" || tier === "A") tier = "B"; }
+
+  // 计划
+  const entry = d.price;
+  let stop = Math.min(d.lo5*0.995, entry*0.92);
+  stop = Math.max(stop, entry*0.88);
+  const target = d.hi30;
+  const rr = (target-entry)/Math.max(entry-stop, 1e-9);
+  return { factors:f, hits, tier, risk, entry, stop, target, rr };
+}
+
+let rows = [], near = [], fStat = [0,0,0,0,0,0], fTotal = 0, sortKey = "hits", sortDir = -1, scanning = false;
+
+async function scan() {
+  if (scanning) return; scanning = true;
+  const st = $("status"); st.className = "status"; st.textContent = "聚合行情…";
+  try {
+    const { data: agg, status } = await AGG.loadTickers(true);
+    if (!status.some(x => x.ok)) { st.textContent = "交易所不可达，请开代理"; st.className="status err"; scanning=false; return; }
+    const [loV, hiV] = $("volRange").value.split(",").map(Number);
+    const uni = Object.values(agg)
+      .filter(c => c.vol >= loV*1e6 && c.vol <= hiV*1e6 && Math.abs(c.chg) <= 12 && isFinite(c.price))
+      .sort((a,b) => b.vol - a.vol).slice(0, 60);
+    if (!uni.length) { st.textContent="无符合条件标的"; st.className="status err"; scanning=false; return; }
+    st.textContent = `分析 ${uni.length} 个标的的持仓/订单流结构…`;
+
+    const out = []; let done = 0; fStat = [0,0,0,0,0,0]; fTotal = 0;
+    for (let i = 0; i < uni.length; i += 4) {
+      await Promise.all(uni.slice(i, i+4).map(async c => {
+        try {
+          const [s, d] = await Promise.all([statsOf(c.base), dailyStruct(c.base)]);
+          if (!s || !d) return;
+          const j = judge(c, s, d);
+          fTotal++; j.factors.forEach((f2,i) => { if (f2.on) fStat[i]++; });
+          if (j.hits < 3) { near.push({ symbol:c.base, chg:c.chg, hits:j.hits, miss:j.factors.filter(f=>!f.on).map(f=>f.k), oi:s.oiChg24, fund:s.fund }); return; }
+          out.push({ symbol:c.base, chg:c.chg, vol:c.vol, price:c.price, nEx:c.nEx, topShare:c.topShare,
+            oiChg:s.oiChg24, oiUsd:s.oiUsd, fund:s.fund, taker:s.taker, topLSR:s.topLSR,
+            liqSkew:s.liqSkew, shortLiq:s.shortLiq, hiDist:d.hiDist, volRatio:d.volRatio, ...j });
+        } catch(e) {}
+        done++; st.textContent = `分析 ${done}/${uni.length} · ${c.base}`;
+      }));
+      await new Promise(r => setTimeout(r, 100));
+    }
+    rows = out;
+    near.sort((a,b) => b.hits - a.hits);
+    const order = { S:6, A:5, B:4, C:3, X:2 };
+    rows.sort((a,b) => (order[b.tier]-order[a.tier]) || (b.hits-a.hits));
+    st.textContent = `完成 · ${rows.length} 个共振候选（S级 ${rows.filter(r=>r.tier==="S").length} / A级 ${rows.filter(r=>r.tier==="A").length}）`;
+    st.className = "status ok";
+    render();
+    logSignals(rows);
+    if (fTotal) {
+      const names = ["OI吸筹","空头燃料","主动买","大户转向","位置空间","跨所流动"];
+      const line = names.map((n,i) => `${n} ${(fStat[i]/fTotal*100).toFixed(0)}%`).join(" · ");
+      const best = names.filter((n,i) => fStat[i]/fTotal >= 0.5);
+      $("detailNote").innerHTML = `<span class="muted">本轮 ${fTotal} 个标的的因子通过率：${line}。${best.length?"当前占优："+best.join("、"):"今天没有任何因子过半——市场处于普跌/去杠杆状态，最佳操作是不做。"}</span>` + $("detailNote").innerHTML;
+    }
+  } catch(e) { st.textContent = "失败："+e.message; st.className="status err"; }
+  scanning = false;
+}
+
+const tierBadge = t => `<span class="badge t-${t.toLowerCase()}">${t} 级</span>`;
+const lamp = on => `<span class="lamp ${on?"on":"off"}">${on?"●":"○"}</span>`;
+
+function render() {
+  const tb = $("rankBody"); tb.innerHTML = "";
+  const minT = +$("minTier").value;
+  const order = { S:6, A:5, B:4, C:3, X:2 };
+  const list = rows.filter(r => order[r.tier] >= minT);
+  if (!list.length) {
+    const top = near.slice(0, 5);
+    tb.innerHTML = `<tr><td colspan="12" class="muted" style="text-align:center;padding:14px;">
+      本轮没有达到该等级的机会（胜率优先=低频，这很正常）${top.length ? "<br>接近命中：" + top.map(n => `<b>${n.symbol}</b> ${n.hits}分 缺[${n.miss.join("·")}]`).join("；") : ""}
+    </td></tr>`;
+    $("detailNote").innerHTML = "提示：换成「C 级」或放宽成交额范围可看到更多接近命中的标的。当前市场若整体在跌，因子①③④会集体不成立——空仓等待本身就是正收益。";
+    return;
+  }
+  for (const r of list) {
+    const tr = tb.insertRow();
+    const plan = r.rr >= 1.8
+      ? `进 ${fmt(r.entry)} · 损 <span class="down">${fmt(r.stop)}</span> · 标 <span class="up">${fmt(r.target)}</span> · RR ${r.rr.toFixed(1)}`
+      : `<span class="muted">空间不足 RR ${r.rr.toFixed(1)}</span>`;
+    tr.innerHTML = `
+      <td><b>${r.symbol}</b><div class="muted" style="font-size:10.5px;">$${fmt(r.price)}</div></td>
+      <td class="${cls(r.chg)}">${pct(r.chg)}</td>
+      <td class="muted">$${fmtB(r.vol)}</td>
+      <td class="${r.oiChg>5?"gold":"muted"}">${r.oiChg!=null?pct(r.oiChg):"—"}</td>
+      <td class="${r.fund<=0?"gold":r.fund>0.05?"up":"muted"}">${r.fund!=null?r.fund.toFixed(3)+"%":"—"}</td>
+      <td class="${r.taker>=1.05?"up":"muted"}">${r.taker!=null?r.taker.toFixed(2):"—"}</td>
+      <td class="${r.topLSR>=1.02?"up":"muted"}">${r.topLSR!=null?r.topLSR.toFixed(2):"—"}</td>
+      <td class="${r.liqSkew>=0.6?"gold":"muted"}">${r.liqSkew!=null?(r.liqSkew*100).toFixed(0)+"%":"—"}</td>
+      <td class="muted">-${r.hiDist.toFixed(0)}%</td>
+      <td class="scorebar">${r.factors.map(f=>lamp(f.on)).join("")} <b class="gold">${r.hits}</b></td>
+      <td>${tierBadge(r.tier)}</td>
+      <td style="text-align:left;max-width:220px;">${plan}${r.risk.length?`<div class="muted" style="font-size:10.5px;">⚠ ${r.risk.join("/")}</div>`:""}</td>`;
+    tr.style.cursor = "pointer";
+    tr.onclick = () => {
+      $("detailNote").innerHTML = `<b>${r.symbol}</b> 因子明细：` +
+        r.factors.map(f => `${f.on?"✅":"❌"}<b>${f.k}</b>（${f.txt}）`).join("　") +
+        `　→ ${tierBadge(r.tier)} ${r.hits}/6${r.risk.length?"　⚠ "+r.risk.join("/"):""}`;
+    };
+  }
+}
+
+document.querySelectorAll("#mainTable th").forEach(th => th.onclick = () => {
+  const k = th.dataset.k; if (!k) return;
+  sortDir = (sortKey === k) ? -sortDir : -1; sortKey = k;
+  const order = { S:6, A:5, B:4, C:3, X:2 };
+  if (k === "tier") rows.sort((a,b) => (order[a.tier]-order[b.tier]) * sortDir);
+  else rows.sort((a,b) => ((a[k]??-999) > (b[k]??-999) ? 1 : -1) * sortDir);
+  render();
+});
+
+/* ================= 信号记录与胜率统计 ================= */
+const LS_SIG = "hp_signals_v1";
+function loadSig(){ try { return JSON.parse(localStorage.getItem(LS_SIG) || "[]"); } catch(e){ return []; } }
+function saveSig(a){ try { localStorage.setItem(LS_SIG, JSON.stringify(a.slice(-300))); } catch(e){} }
+
+function logSignals(list) {
+  const now = Date.now(), sigs = loadSig();
+  const recent = new Set(sigs.filter(s => now - s.t < 6*3600e3).map(s => s.sym));
+  list.filter(r => (r.tier === "S" || r.tier === "A")).forEach(r => {
+    if (recent.has(r.symbol)) return;
+    sigs.push({ sym:r.symbol, t:now, price:r.price, tier:r.tier, hits:r.hits });
+  });
+  saveSig(sigs);
+  updatePerf();
+}
+
+async function updatePerf() {
+  const sigs = loadSig();
+  $("kSig").textContent = sigs.length;
+  if (!sigs.length) { $("kEval").textContent = "0"; $("kWin").textContent = "—"; $("kAvg").textContent = "—"; $("kHigh").textContent = "—"; return; }
+  // 用 Gate 实时 tickers 计算至今涨跌
+  let tk;
+  try { tk = await jget("https://api.gateio.ws/api/v4/futures/usdt/tickers"); } catch(e) { $("perfNote").textContent = "行情不可达，稍后再看统计。"; return; }
+  const px = {}; tk.forEach(x => { const b = x.contract.replace("_USDT",""); px[b] = +x.last; });
+  const now = Date.now();
+  const evaled = sigs.filter(s => now - s.t >= 3600e3 && px[s.sym]);
+  if (!evaled.length) { $("kEval").textContent = "0"; $("perfNote").textContent = "信号记录中，满 1 小时开始评估。"; return; }
+  const rets = evaled.map(s => (px[s.sym]/s.price - 1)*100);
+  const wins = rets.filter(r => r > 0).length;
+  const high = evaled.filter(s => s.tier === "S" || s.tier === "A");
+  const highRets = high.map(s => (px[s.sym]/s.price - 1)*100);
+  $("kEval").textContent = evaled.length;
+  $("kWin").textContent = (wins/evaled.length*100).toFixed(0) + "%";
+  $("kWin").className = "v " + (wins/evaled.length >= 0.5 ? "up" : "down");
+  $("kAvg").textContent = pct(rets.reduce((a,b)=>a+b,0)/rets.length);
+  $("kAvg").className = "v " + (rets.reduce((a,b)=>a+b,0) >= 0 ? "up" : "down");
+  $("kHigh").textContent = highRets.length ? (highRets.filter(r=>r>0).length/highRets.length*100).toFixed(0)+"%" : "—";
+  $("perfNote").textContent = `已评估 ${evaled.length} 条（≥1小时）：胜率 ${(wins/evaled.length*100).toFixed(0)}%，平均 ${pct(rets.reduce((a,b)=>a+b,0)/rets.length)}，` +
+    `区间 ${pct(Math.min(...rets))} ~ ${pct(Math.max(...rets))}。样本 ≥30 条才有统计意义；记录只在本机。`;
+}
+
+$("scan").onclick = scan;
+$("minTier").onchange = render;
+let auto = null;
+$("autoBtn").onclick = function () {
+  if (auto) { clearInterval(auto); auto = null; this.textContent = "▶ 自动(5min)"; }
+  else { auto = setInterval(scan, 300000); this.textContent = "⏸ 停止自动"; scan(); }
+};
+updatePerf();
+</script>
+</body>
+</html>

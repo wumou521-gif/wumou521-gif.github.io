@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>多空雷达 · 大户持仓与链上永续方向</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--border:#30363d;--text:#e6edf3;--muted:#8b949e;--up:#f85149;--down:#3fb950;--accent:#58a6ff;--warn:#d29922;--gold:#e3b341;--purple:#bc8cff;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:18px;max-width:1500px;margin:0 auto;font-size:14px;}
+  h1{font-size:20px;margin-bottom:4px;}
+  .sub{color:var(--muted);font-size:12.5px;margin-bottom:12px;line-height:1.6;}
+  .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-bottom:12px;}
+  select,button{background:#21262d;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 12px;font-size:13px;cursor:pointer;}
+  button:hover,select:hover{border-color:var(--accent);}
+  button.go{background:rgba(88,166,255,.15);border-color:var(--accent);color:var(--accent);font-weight:600;}
+  .status{font-size:12.5px;color:var(--muted);margin-left:auto;}
+  .status.ok{color:var(--down);}.status.err{color:var(--up);}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:12px;}
+  .card h2{font-size:14px;color:var(--accent);margin-bottom:10px;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th,td{padding:6px 5px;border-bottom:1px solid #21262d;text-align:right;white-space:nowrap;}
+  th{color:var(--muted);font-weight:500;position:sticky;top:0;background:var(--panel);cursor:pointer;}
+  th:first-child,td:first-child{text-align:left;}
+  tr:hover td{background:#1c2129;}
+  .up{color:var(--up);}.down{color:var(--down);}.muted{color:var(--muted);}.gold{color:var(--gold);}.purple{color:var(--purple);}.cyan{color:#39d0d8;}
+  .badge{display:inline-block;padding:1px 8px;border-radius:9px;font-size:11px;font-weight:600;}
+  .b-long{background:rgba(248,81,73,.16);color:#ff8f88;}
+  .b-short{background:rgba(63,185,80,.16);color:#7ee787;}
+  .b-wait{background:rgba(139,148,158,.15);color:var(--muted);}
+  .b-warn{background:rgba(210,153,34,.16);color:var(--warn);}
+  .score{font-weight:700;}
+  .note{font-size:12px;color:var(--muted);line-height:1.8;}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;}
+  .chip{font-size:11.5px;padding:3px 9px;border-radius:10px;border:1px solid var(--border);color:var(--muted);}
+  .chip.ok{color:var(--down);border-color:rgba(63,185,80,.4);}
+  .chip.bad{color:var(--up);border-color:rgba(248,81,73,.35);}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin-bottom:12px;}
+  .stat{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px 14px;}
+  .stat b{display:block;font-size:20px;margin-bottom:2px;}
+  .stat span{color:var(--muted);font-size:11.5px;}
+  .flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px;font-size:12.5px;}
+  .flow div{border-left:3px solid var(--purple);padding:6px 10px;background:#1c2129;border-radius:0 6px 6px 0;}
+  .flow b{color:var(--purple);}
+  .disclaimer{border-left:3px solid var(--warn);padding-left:10px;}
+</style>
+</head>
+<body>
+  <h1>🎯 多空雷达（大户持仓 + 链上永续）</h1>
+  <div class="sub">
+    聚合 <b>币安 / OKX / Bybit / Gate 的大户多空比</b>（Top Trader 账户比与仓位比）+ <b>Hyperliquid / Aster 链上永续</b>的持仓量、资金费率与成交量，合成方向分判断<b>合约做多还是做空</b>，并筛出方向共振的币。
+  </div>
+
+  <div class="bar">
+    <label>扫描数量
+      <select id="topN"><option value="10">Top 10</option><option value="15" selected>Top 15</option><option value="25">Top 25</option></select>
+    </label>
+    <label>多空比周期
+      <select id="period"><option value="1h" selected>1 小时</option><option value="4h">4 小时</option><option value="1d">日线</option></select>
+    </label>
+    <label>筛选
+      <select id="filter"><option value="all" selected>全部</option><option value="long">只看偏多</option><option value="short">只看偏空</option><option value="conflict">只看分歧</option></select>
+    </label>
+    <button id="scan" class="go">🎯 扫描方向</button>
+    <button id="autoBtn">▶ 自动(120s)</button>
+    <span id="status" class="status">就绪</span>
+  </div>
+
+  <div class="card">
+    <h2>🔌 数据覆盖</h2>
+    <div class="chips" id="chips"></div>
+    <div class="note">CEX 大户比来自币安 Top Trader（账户比/仓位比）、OKX 精英多空比、Bybit 账户比、Gate 大户账户比与仓位比；链上永续来自 Hyperliquid 官方 API 与 Aster（币安兼容接口）。任一源失败自动跳过，不影响其余计算。</div>
+  </div>
+
+  <div class="grid" id="marketStats"></div>
+
+  <div class="card">
+    <h2>📊 币种方向排名（点击表头排序）</h2>
+    <div style="overflow:auto;max-height:560px;">
+      <table id="mainTable">
+        <thead><tr>
+          <th data-k="base">币种</th><th data-k="price">价格</th><th data-k="chg">24h</th>
+          <th data-k="bigNet">大户净多</th><th data-k="posRatio">大户仓位比</th><th data-k="retailNet">散户净多</th>
+          <th data-k="oiUsd">持仓量</th><th data-k="oiChg">OI 24h</th>
+          <th data-k="fund">CEX费率</th><th data-k="hlFund">链上费率</th>
+          <th data-k="score">方向分</th><th>判定</th><th>计划 / 依据</th>
+        </tr></thead>
+        <tbody id="rankBody"><tr><td colspan="13" class="muted" style="text-align:center;padding:20px;">点击「扫描方向」</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+    <div class="card">
+      <h2>⛓️ 链上永续（Hyperliquid / Aster）</h2>
+      <div id="dexBox" class="note">等待扫描…</div>
+    </div>
+    <div class="card">
+      <h2>🧠 方向分构成（-100 ~ +100）</h2>
+      <div class="flow">
+        <div><b>大户净多 (±30)</b> 各所 Top Trader 多空比换算净多，取<b>跨所中位数</b>（防单所做市商偏空带偏）；同向 ≥75% 加 8 分，分歧打折</div>
+        <div><b>散户反向 (±12)</b> 散户极度看多常是反向指标</div>
+        <div><b>OI × 价格 (±25)</b> OI↓价↑=空头回补最强；OI↑价↓=空头加仓</div>
+        <div><b>资金费率 (±15)</b> 极负=轧空燃料；过热=多头拥挤易插针</div>
+        <div><b>结构背离 (-8)</b> 账户多但仓位小 = 人多钱少，虚多</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card disclaimer">
+    <h2>⚠️ 使用规则</h2>
+    <div class="note">
+      ① 方向分 ≥ +40 顺势做多、≤ -40 顺势做空，±20 之间为分歧区（只观察）；<br>
+      ② 大户比是<b>净持仓方向</b>，不是保证：大户也会反向砸盘，务必带止损；<br>
+      ③ 极负费率 + OI 高位 = 轧空条件，但需要价格突破确认，不要提前猜；<br>
+      ④ 链上永续（HL/Aster）费率与 CEX 分歧大，说明两地情绪分裂，降低仓位；<br>
+      ⑤ 仅供学习，<b>不构成投资建议</b>。
+    </div>
+  </div>
+
+<script src="js/agg.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const fmt = v => v >= 1000 ? v.toLocaleString("en-US",{maximumFractionDigits:0}) : v >= 1 ? v.toFixed(4) : v.toPrecision(4);
+const cls = v => v > 0 ? "up" : v < 0 ? "down" : "muted";
+const pct = v => (v > 0 ? "+" : "") + v.toFixed(2) + "%";
+const money = v => !isFinite(v) ? "—" : v >= 1e9 ? (v/1e9).toFixed(2)+"B" : v >= 1e6 ? (v/1e6).toFixed(1)+"M" : (v/1e3).toFixed(0)+"K";
+
+async function jget(url, ms = 7000) {
+  const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
+  try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); }
+  finally { clearTimeout(t); }
+}
+async function jpost(url, body, ms = 9000) {
+  const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
+  try {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: c.signal });
+    if (!r.ok) throw new Error(r.status); return await r.json();
+  } finally { clearTimeout(t); }
+}
+
+/* ============ 链上永续 ============ */
+async function fetchHyperliquid() {
+  const d = await jpost("https://api.hyperliquid.xyz/info", { type: "metaAndAssetCtxs" });
+  const uni = d[0].universe, ctx = d[1], out = {};
+  uni.forEach((u, i) => {
+    const c = ctx[i]; if (!c || u.isDelisted) return;
+    const px = +c.markPx || +c.oraclePx;
+    out[u.name] = {
+      px, fund: +c.funding * 100, oiUsd: +c.openInterest * px,
+      vol: +c.dayNtlVlm, chg: (+c.markPx / +c.prevDayPx - 1) * 100,
+    };
+  });
+  return out;
+}
+
+const ASTER_HOSTS = ["https://fapi.asterdex.com", "https://fapi.asterdex.com"];
+async function fetchAster() {
+  let host = null, tk = null;
+  for (const h of ASTER_HOSTS) {
+    try { tk = await jget(h + "/fapi/v1/ticker/24hr", 8000); host = h; break; } catch (e) {}
+  }
+  if (!tk) throw new Error("不可达");
+  const pr = await jget(host + "/fapi/v1/premiumIndex", 8000).catch(() => []);
+  const fm = {}; (pr || []).forEach(p => fm[p.symbol] = +p.lastFundingRate * 100);
+  const out = {};
+  tk.filter(x => x.symbol.endsWith("USDT")).forEach(x => {
+    const b = x.symbol.replace("USDT","");
+    out[b] = { px: +x.lastPrice, chg: +x.priceChangePercent, vol: +x.quoteVolume, fund: fm[x.symbol] ?? null };
+  });
+  return out;
+}
+
+/* ============ CEX 大户比 ============ */
+const PERIOD_MAP = { "1h": "1h", "4h": "4h", "1d": "1d" };
+const OKX_BAR = { "1h": "1H", "4h": "4H", "1d": "1D" };
+
+async function binanceRatios(base, period) {
+  const s = base + "USDT", p = PERIOD_MAP[period];
+  const [acc, pos, glob] = await Promise.all([
+    jget(`https://fapi.binance.com/futures/data/topLongShortAccountRatio?symbol=${s}&period=${p}&limit=1`).catch(() => null),
+    jget(`https://fapi.binance.com/futures/data/topLongShortPositionRatio?symbol=${s}&period=${p}&limit=1`).catch(() => null),
+    jget(`https://fapi.binance.com/futures/data/globalLongShortAccountRatio?symbol=${s}&period=${p}&limit=1`).catch(() => null),
+  ]);
+  return {
+    topAcc: acc && acc.length ? +acc[acc.length-1].longShortRatio : null,
+    topPos: pos && pos.length ? +pos[pos.length-1].longShortRatio : null,
+    global: glob && glob.length ? +glob[glob.length-1].longShortRatio : null,
+  };
+}
+
+async function okxRatio(base) {
+  const d = await jget(`https://www.okx.com/api/v5/rubik/stat/contracts/long-short-account-ratio-contract-top-trader?instId=${base}-USDT-SWAP&period=${OKX_BAR[$("period").value]}`);
+  const arr = d.data || [];
+  return arr.length ? +arr[0][1] : null;
+}
+
+async function bybitRatio(base, period) {
+  const d = await jget(`https://api.bybit.com/v5/market/account-ratio?category=linear&symbol=${base}USDT&period=${PERIOD_MAP[period]}&limit=1`);
+  const r = d.result && d.result.list && d.result.list[0];
+  if (!r) return null;
+  return +r.buyRatio / Math.max(+r.sellRatio, 1e-9);
+}
+
+async function gateStats(base) {
+  const d = await jget(`https://api.gateio.ws/api/v4/futures/usdt/contract_stats?contract=${base}_USDT&interval=1h&limit=25`);
+  if (!d || !d.length) return null;
+  const last = d[d.length - 1], first = d[0];
+  return {
+    topAcc: +last.top_lsr_account || null,
+    topPos: +last.top_lsr_size || null,
+    allAcc: +last.lsr_account || null,
+    oiUsd: +last.open_interest_usd || 0,
+    oiChg: (+first.open_interest > 0) ? (+last.open_interest / +first.open_interest - 1) * 100 : null,
+    fund: last.last_funding_rate != null ? +last.last_funding_rate * 100 : null,
+  };
+}
+
+/* ============ 评分 ============ */
+const net = r => (r == null || !isFinite(r)) ? null : (r - 1) / (r + 1);
+
+function analyze(base, c, cex, dex, hl) {
+  const why = [];
+  let s = 0;
+
+  // 大户净多：每家交易所只算一个值（仓位比优先，缺则用户账户比）
+  const vn = [];
+  const addVenue = (name, posRatio, accRatio, w) => {
+    const v = net(posRatio != null ? posRatio : accRatio);
+    if (v != null) vn.push({ name, v, w: posRatio != null ? w + 1 : w });
+  };
+  if (cex.binance) addVenue("币安", cex.binance.topPos, cex.binance.topAcc, 2);
+  if (cex.gate) addVenue("Gate", cex.gate.topPos, cex.gate.topAcc, 2);
+  if (cex.okx != null) vn.push({ name: "OKX", v: net(cex.okx), w: 2 });
+  if (cex.bybit != null) vn.push({ name: "Bybit", v: net(cex.bybit), w: 2 });
+
+  const nets = vn.map(x => x.v);
+  const wsum = vn.reduce((a, x) => a + x.w, 0);
+  const wMean = wsum ? vn.reduce((a, x) => a + x.v * x.w, 0) / wsum : null;
+  const sortedN = [...nets].sort((a, b) => a - b);
+  const median = sortedN.length ? (sortedN.length % 2 ? sortedN[(sortedN.length-1)/2]
+    : (sortedN[sortedN.length/2 - 1] + sortedN[sortedN.length/2]) / 2) : null;
+  const bigNet = nets.length >= 3 ? median : wMean;
+  const agree = (bigNet != null && nets.length) ? nets.filter(v => Math.sign(v) === Math.sign(bigNet)).length / nets.length : null;
+  const srcCnt = vn.length;
+  const sameCnt = nets.filter(v => Math.sign(v) === Math.sign(bigNet)).length;
+
+  // 大户净多打分（单所数据打折，避免被一家做市商带偏）
+  if (bigNet != null) {
+    const k = vn.length >= 2 ? 1 : 0.6;
+    if (bigNet >= 0.25) { s += Math.round(30 * k); why.push("大户强多"); }
+    else if (bigNet >= 0.10) { s += Math.round(18 * k); why.push("大户偏多"); }
+    else if (bigNet <= -0.25) { s -= Math.round(30 * k); why.push("大户强空"); }
+    else if (bigNet <= -0.10) { s -= Math.round(18 * k); why.push("大户偏空"); }
+    else why.push("大户中性");
+  }
+
+  // 跨所一致度：同向越多越可信，分歧则打折
+  if (agree != null && nets.length >= 2) {
+    if (agree >= 0.75 && Math.abs(bigNet) >= 0.12) { s += 8; why.push(`同向${sameCnt}/${nets.length}所`); }
+    else if (agree < 0.6) { s = Math.round(s * 0.8); why.push("所间分歧"); }
+  }
+
+  // 散户反向
+  const retailNet = (cex.binance && cex.binance.global != null) ? net(cex.binance.global)
+    : (cex.gate && cex.gate.allAcc != null ? net(cex.gate.allAcc) : null);
+  if (retailNet != null) {
+    if (retailNet >= 0.5) { s -= 12; why.push("散户拥挤多"); }
+    else if (retailNet <= -0.3) { s += 10; why.push("散户恐慌空"); }
+  }
+
+  // OI × 价格 四象限
+  const oiChg = (cex.gate && cex.gate.oiChg != null) ? cex.gate.oiChg : null;
+  const chg = c.chg;
+  if (oiChg != null) {
+    if (oiChg > 2 && chg > 1) { s += 20; why.push("OI增价涨·多头进场"); }
+    else if (oiChg < -2 && chg > 1) { s += 25; why.push("OI降价涨·空头回补"); }
+    else if (oiChg > 2 && chg < -1) { s -= 20; why.push("OI增价跌·空头加仓"); }
+    else if (oiChg < -2 && chg < -1) { s -= 15; why.push("OI降价跌·多头出清"); }
+  }
+
+  // 资金费率
+  const fund = cex.gate && cex.gate.fund != null ? cex.gate.fund : (c.fund != null ? c.fund : null);
+  if (fund != null) {
+    if (fund <= -0.03) { s += 15; why.push("负费率·轧空燃料"); }
+    else if (fund >= 0.08) { s -= 15; why.push("费率过热·多头拥挤"); }
+    else if (fund >= 0.03) { s -= 8; why.push("费率偏高"); }
+  }
+
+  // 结构背离：账户多但仓位小
+  const acctNet = net(cex.gate ? cex.gate.topAcc : (cex.binance ? cex.binance.topAcc : null));
+  const sizeNet = net(cex.gate ? cex.gate.topPos : (cex.binance ? cex.binance.topPos : null));
+  if (acctNet != null && sizeNet != null && acctNet > 0.15 && sizeNet < 0) { s -= 8; why.push("人多钱少·虚多"); }
+
+  // 链上与 CEX 费率分歧
+  const hlFund = hl ? hl.fund : null;
+  if (hlFund != null && fund != null && Math.abs(hlFund - fund) >= 0.03) {
+    s = Math.round(s * 0.9);
+    why.push("链上/CEX费率分歧");
+  }
+
+  // 方向判定
+  s = Math.max(-100, Math.min(100, Math.round(s)));
+  let verdict;
+  if (s >= 40) verdict = { t: "顺势做多", b: "b-long", dir: 1 };
+  else if (s >= 20) verdict = { t: "偏多·等确认", b: "b-long", dir: 1 };
+  else if (s <= -40) verdict = { t: "顺势做空", b: "b-short", dir: -1 };
+  else if (s <= -20) verdict = { t: "偏空·等确认", b: "b-short", dir: -1 };
+  else verdict = { t: "分歧观望", b: "b-wait", dir: 0 };
+
+  return {
+    base, price: c.price, chg, score: s, why, verdict,
+    bigNet, retailNet, oiChg, fund, hlFund, srcCnt, agree, venueN: nets.length, sameCnt,
+    posRatio: cex.gate ? cex.gate.topPos : (cex.binance ? cex.binance.topPos : null),
+    oiUsd: (cex.gate && cex.gate.oiUsd) || (hl ? hl.oiUsd : 0),
+    hlOiUsd: hl ? hl.oiUsd : null, hlVol: hl ? hl.vol : null, hlChg: hl ? hl.chg : null,
+  };
+}
+
+
+async function fastATR(base) {
+  const urls = [
+    `https://api.gateio.ws/api/v4/futures/usdt/candlesticks?contract=${base}_USDT&interval=1h&limit=30`,
+    `https://fapi.binance.com/fapi/v1/klines?symbol=${base}USDT&interval=1h&limit=30`,
+  ];
+  for (const u of urls) {
+    try {
+      const d = await jget(u, 5000);
+      if (!Array.isArray(d) || d.length < 15) continue;
+      const cs = d.map(x => Array.isArray(x)
+        ? { h: +x[2], l: +x[3], c: +x[4] }
+        : { h: +x.h, l: +x.l, c: +x.c });
+      let tr = 0;
+      for (let i = 1; i < cs.length; i++)
+        tr += Math.max(cs[i].h - cs[i].l, Math.abs(cs[i].h - cs[i-1].c), Math.abs(cs[i].l - cs[i-1].c));
+      const atr = tr / (cs.length - 1);
+      if (!isFinite(atr) || atr <= 0) continue;
+      return { atr, pct: atr / cs[cs.length-1].c * 100 };
+    } catch (e) {}
+  }
+  return null;
+}
+
+/* ============ 主流程 ============ */
+let rows = [], sortKey = "score", sortDir = -1, scanning = false;
+const failCount = { b: 0, o: 0, y: 0 };          // 连续失败即熔断，避免逐币空等超时
+const alive = k => failCount[k] < 2;
+const cover = {};
+
+async function scan() {
+  if (scanning) return;
+  scanning = true;
+  const st = $("status"); st.className = "status"; st.textContent = "聚合行情...";
+  failCount.b = failCount.o = failCount.y = 0;
+  try {
+    const { data: agg, status } = await AGG.loadTickers(true);
+    status.forEach(x => cover[x.name] = { ok: x.ok, err: x.err });
+
+    // 链上永续
+    const [hl, aster] = await Promise.all([
+      fetchHyperliquid().catch(e => { cover.Hyperliquid = { ok: false, err: "不可达" }; return null; }),
+      fetchAster().catch(e => { cover.Aster = { ok: false, err: "不可达（需代理）" }; return null; }),
+    ]);
+    if (hl) cover.Hyperliquid = { ok: true };
+    if (aster) cover.Aster = { ok: true };
+
+    $("chips").innerHTML = Object.entries(cover).map(([n, v]) =>
+      `<span class="chip ${v.ok ? "ok" : "bad"}" title="${v.err || ""}">${n} ${v.ok ? "✓" : "✗ " + (v.err || "")}</span>`).join("");
+
+    if (!status.some(x => x.ok) && !hl) {
+      st.textContent = "无可用数据源，请检查网络/代理"; st.className = "status err"; scanning = false; return;
+    }
+
+    const period = $("period").value;
+    const universe = Object.values(agg).sort((a,b) => b.vol - a.vol).slice(0, +$("topN").value);
+
+    if (!universe.length) { st.textContent = "行情数据为空，请重试（检查代理/限频）"; st.className = "status err"; scanning = false; return; }
+
+    const out = []; let done = 0;
+    for (let i = 0; i < universe.length; i += 4) {
+      await Promise.all(universe.slice(i, i+4).map(async c => {
+        const [bi, ok, bb, ga] = await Promise.all([
+          alive("b") ? binanceRatios(c.base, period)
+            .then(v => { if (v.topPos == null && v.global == null) failCount.b++; return v; })
+            .catch(() => { failCount.b++; return null; }) : Promise.resolve(null),
+          alive("o") ? okxRatio(c.base)
+            .then(v => { if (v == null) failCount.o++; return v; })
+            .catch(() => { failCount.o++; return null; }) : Promise.resolve(null),
+          alive("y") ? bybitRatio(c.base, period)
+            .then(v => { if (v == null) failCount.y++; return v; })
+            .catch(() => { failCount.y++; return null; }) : Promise.resolve(null),
+          gateStats(c.base).catch(() => null),
+        ]);
+        if (bi) cover["币安多空比"] = { ok: true };
+        if (ok != null) cover["OKX多空比"] = { ok: true };
+        if (bb != null) cover["Bybit多空比"] = { ok: true };
+        if (ga) cover["Gate多空比"] = { ok: true };
+
+        const r = analyze(c.base, c, { binance: bi, okx: ok, bybit: bb, gate: ga }, null, hl ? hl[c.base] : null);
+        out.push(r);
+        done++; st.textContent = `分析多空结构 ${done}/${universe.length}`;
+      }));
+      await new Promise(r => setTimeout(r, 80));
+    }
+
+    // 候选币补充 ATR 计划（Gate 优先，失败再试币安；最多 5 个，避免拖慢）
+    const cands = out.filter(r => Math.abs(r.score) >= 20).slice(0, 5);
+    await Promise.all(cands.map(async r => {
+      const atr = await fastATR(r.base);
+      if (!atr) return;
+      const dir = r.verdict.dir || (r.score > 0 ? 1 : -1);
+      r.plan = dir > 0
+        ? { entry: r.price, stop: r.price - 1.5 * atr.atr, tp: r.price + 3 * atr.atr }
+        : { entry: r.price, stop: r.price + 1.5 * atr.atr, tp: r.price - 3 * atr.atr };
+      r.atrPct = atr.pct;
+    }));
+
+    rows = out.sort((a,b) => b.score - a.score);
+    renderStats(out, hl, aster, agg);
+    render();
+    st.textContent = `完成 · ${out.length} 个币 · ${period} 周期 · 链上${hl ? "✓" : "✗"}`;
+    st.className = "status ok";
+  } catch (e) {
+    st.textContent = "失败：" + e.message;
+    st.className = "status err";
+  }
+  scanning = false;
+}
+
+function renderStats(list, hl, aster, agg) {
+  const valid = list.filter(r => r.bigNet != null);
+  const wAvg = valid.length ? valid.reduce((a, r) => a + r.bigNet * (r.oiUsd || 1), 0) / valid.reduce((a, r) => a + (r.oiUsd || 1), 0) : null;
+  const longs = list.filter(r => r.score >= 20).length, shorts = list.filter(r => r.score <= -20).length;
+  const funds = list.map(r => r.fund).filter(v => v != null);
+  const medFund = funds.length ? funds.sort((a,b) => a-b)[Math.floor(funds.length/2)] : null;
+  const hlOi = hl ? Object.values(hl).reduce((a, x) => a + x.oiUsd, 0) : 0;
+  const hlVol = hl ? Object.values(hl).reduce((a, x) => a + x.vol, 0) : 0;
+  const astVol = aster ? Object.values(aster).reduce((a, x) => a + (x.vol || 0), 0) : 0;
+  const cexVol = Object.values(agg).reduce((a, c) => a + c.vol, 0);
+  const dexShare = (hlVol + astVol) > 0 ? (hlVol + astVol) / (hlVol + astVol + cexVol) * 100 : null;
+
+  $("marketStats").innerHTML = `
+    <div class="stat"><b class="${wAvg > 0 ? "up" : wAvg < 0 ? "down" : "muted"}">${wAvg == null ? "—" : (wAvg*100).toFixed(1) + "%"}</b><span>大户加权净多（持仓加权）</span></div>
+    <div class="stat"><b><span class="up">${longs}</span> / <span class="down">${shorts}</span></b><span>偏多 / 偏空 币数（±20分）</span></div>
+    <div class="stat"><b class="${medFund > 0.05 ? "up" : medFund < -0.02 ? "down" : "muted"}">${medFund == null ? "—" : medFund.toFixed(4) + "%"}</b><span>CEX 费率中位数</span></div>
+    <div class="stat"><b class="cyan">${hl ? money(hlOi) : "—"}</b><span>Hyperliquid 总持仓($)</span></div>
+    <div class="stat"><b class="cyan">${dexShare == null ? "—" : dexShare.toFixed(1) + "%"}</b><span>链上永续成交占比</span></div>`;
+
+  const hlTop = hl ? Object.entries(hl).sort((a,b) => b[1].oiUsd - a[1].oiUsd).slice(0, 8) : [];
+  const astTop = aster ? Object.entries(aster).sort((a,b) => b[1].vol - a[1].vol).slice(0, 6) : [];
+  $("dexBox").innerHTML = `
+    <div style="margin-bottom:8px;">Hyperliquid 24h 成交 <b class="cyan">${hl ? money(hlVol) : "—"}</b> · 持仓 <b class="cyan">${hl ? money(hlOi) : "—"}</b>
+    ${aster ? ` · Aster 24h 成交 <b class="cyan">${money(astVol)}</b>` : ` · <span class="muted">Aster 不可达（需代理）</span>`}</div>
+    ${hlTop.length ? `<table style="margin-top:4px;"><thead><tr><th>Hyperliquid</th><th>持仓($)</th><th>费率</th><th>24h</th></tr></thead><tbody>` +
+      hlTop.map(([n, x]) => `<tr><td><b>${n}</b></td><td>${money(x.oiUsd)}</td>
+        <td class="${x.fund > 0.05 ? "up" : x.fund < -0.02 ? "down" : "muted"}">${x.fund.toFixed(4)}%</td>
+        <td class="${cls(x.chg)}">${x.chg.toFixed(1)}%</td></tr>`).join("") + `</tbody></table>` : ""}
+    ${astTop.length ? `<div class="note" style="margin-top:8px;">Aster 成交前列：` +
+      astTop.map(([n, x]) => `${n} ${money(x.vol)}`).join(" · ") + `</div>` : ""}`;
+}
+
+function badge(r) {
+  const b = r.verdict;
+  const extra = r.score >= 40 && r.fund != null && r.fund >= 0.08 ? `<span class="badge b-warn">多头拥挤</span>` : "";
+  return `<span class="badge ${b.b}">${b.dir > 0 ? "▲ " : b.dir < 0 ? "▼ " : "◆ "}${b.t}</span>${extra ? " " + extra : ""}`;
+}
+
+function render() {
+  const f = $("filter").value;
+  let list = rows.filter(r => f === "long" ? r.score >= 20 : f === "short" ? r.score <= -20 : f === "conflict" ? Math.abs(r.score) < 20 : true);
+  list.sort((a,b) => (a[sortKey] > b[sortKey] ? 1 : -1) * sortDir);
+  const tb = $("rankBody"); tb.innerHTML = "";
+  for (const r of list) {
+    const tr = tb.insertRow();
+    const plan = r.plan
+      ? `进 ${fmt(r.plan.entry)} · 损 <span class="down">${fmt(r.plan.stop)}</span> · 目 <span class="up">${fmt(r.plan.tp)}</span> · ATR ${r.atrPct.toFixed(2)}%`
+      : `<span class="muted">方向不明确，暂不给计划</span>`;
+    tr.innerHTML = `
+      <td><b>${r.base}</b>${r.hlOiUsd ? ' <span class="cyan" title="有链上永续持仓">⛓</span>' : ""}</td>
+      <td>${fmt(r.price)}</td>
+      <td class="${cls(r.chg)}">${pct(r.chg)}</td>
+      <td class="${r.bigNet == null ? "muted" : r.bigNet >= 0.1 ? "up" : r.bigNet <= -0.1 ? "down" : "muted"}">${r.bigNet == null ? "—" : (r.bigNet*100).toFixed(0) + "%"}${r.venueN >= 2 ? `<span class="muted" style="font-size:10px;"> ${r.sameCnt}/${r.venueN}所</span>` : ""}</td>
+      <td class="muted">${r.posRatio == null ? "—" : r.posRatio.toFixed(2)}</td>
+      <td class="${r.retailNet == null ? "muted" : r.retailNet >= 0.4 ? "gold" : "muted"}">${r.retailNet == null ? "—" : (r.retailNet*100).toFixed(0) + "%"}</td>
+      <td class="muted">${money(r.oiUsd)}</td>
+      <td class="${r.oiChg == null ? "muted" : cls(r.oiChg)}">${r.oiChg == null ? "—" : pct(r.oiChg)}</td>
+      <td class="${r.fund == null ? "muted" : r.fund >= 0.08 ? "up" : r.fund <= -0.03 ? "down" : "muted"}">${r.fund == null ? "—" : r.fund.toFixed(4) + "%"}</td>
+      <td class="${r.hlFund == null ? "muted" : "cyan"}">${r.hlFund == null ? "—" : r.hlFund.toFixed(4) + "%"}</td>
+      <td><span class="score ${r.score >= 20 ? "up" : r.score <= -20 ? "down" : "muted"}">${r.score > 0 ? "+" : ""}${r.score}</span></td>
+      <td>${badge(r)}</td>
+      <td style="text-align:left;max-width:300px;">${plan}<br><span class="muted" style="font-size:11px;">${r.why.join(" / ") || "无信号"}</span></td>`;
+  }
+  if (!list.length) tb.innerHTML = `<tr><td colspan="13" class="muted" style="text-align:center;padding:18px;">当前筛选无结果</td></tr>`;
+}
+
+document.querySelectorAll("#mainTable th").forEach(th => th.onclick = () => {
+  const k = th.dataset.k; if (!k) return;
+  sortDir = (sortKey === k) ? -sortDir : -1; sortKey = k; render();
+});
+$("filter").onchange = render;
+$("scan").onclick = scan;
+
+let auto = null;
+$("autoBtn").onclick = function () {
+  if (auto) { clearInterval(auto); auto = null; this.textContent = "▶ 自动(120s)"; }
+  else { auto = setInterval(scan, 120000); this.textContent = "⏸ 停止自动"; scan(); }
+};
+</script>
+</body>
+</html>

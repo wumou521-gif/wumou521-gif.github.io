@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-store">
+<title>爆发雷达 · 冷启动第一小时监控</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--border:#30363d;--text:#e6edf3;--muted:#8b949e;--up:#f85149;--down:#3fb950;--accent:#58a6ff;--warn:#d29922;--gold:#e3b341;--purple:#bc8cff;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:18px;max-width:1440px;margin:0 auto;font-size:14px;}
+  h1{font-size:20px;margin-bottom:4px;}
+  .sub{color:var(--muted);font-size:12.5px;margin-bottom:12px;line-height:1.6;}
+  .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-bottom:12px;}
+  select,button{background:#21262d;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 12px;font-size:13px;cursor:pointer;}
+  button:hover,select:hover{border-color:var(--accent);}
+  button.go{background:rgba(248,81,73,.15);border-color:rgba(248,81,73,.6);color:var(--up);font-weight:600;}
+  .status{font-size:12.5px;color:var(--muted);margin-left:auto;}
+  .status.ok{color:var(--down);}.status.err{color:var(--up);}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:12px;}
+  .card h2{font-size:14px;color:var(--accent);margin-bottom:10px;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th,td{padding:6px 5px;border-bottom:1px solid #21262d;text-align:right;white-space:nowrap;}
+  th{color:var(--muted);font-weight:500;position:sticky;top:0;background:var(--panel);cursor:pointer;}
+  th:first-child,td:first-child{text-align:left;}
+  tr:hover td{background:#1c2129;}
+  .up{color:var(--up);}.down{color:var(--down);}.muted{color:var(--muted);}.gold{color:var(--gold);}.purple{color:var(--purple);}
+  .badge{display:inline-block;padding:1px 8px;border-radius:9px;font-size:11px;font-weight:600;}
+  .b-strong{background:rgba(248,81,73,.28);color:#ff7b72;border:1px solid rgba(248,81,73,.5);}
+  .b-burst{background:rgba(227,179,65,.2);color:var(--gold);}
+  .b-pulse{background:rgba(88,166,255,.15);color:var(--accent);}
+  .tr-new td{background:rgba(248,81,73,.09);}
+  .score{font-weight:700;}
+  .note{font-size:12px;color:var(--muted);line-height:1.8;}
+  .flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;font-size:12.5px;}
+  .flow div{border-left:3px solid var(--up);padding:6px 10px;background:#1c2129;border-radius:0 6px 6 0;border-radius:0 6px 6px 0;}
+  .flow b{color:var(--up);}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;}
+  .chip{font-size:11.5px;padding:3px 9px;border-radius:10px;border:1px solid var(--border);color:var(--muted);}
+  .chip.hot{color:var(--up);border-color:rgba(248,81,73,.4);font-weight:600;}
+  .sig{display:inline-block;padding:1px 6px;border-radius:8px;font-size:10.5px;font-weight:600;margin-right:3px;}
+  .sig-res{background:rgba(188,140,255,.18);color:var(--purple);border:1px solid rgba(188,140,255,.4);}
+  .sig-stair{background:rgba(227,179,65,.16);color:var(--gold);border:1px solid rgba(227,179,65,.35);}
+  .sig-div{background:rgba(63,185,80,.15);color:var(--down);border:1px solid rgba(63,185,80,.35);}
+</style>
+</head>
+<body>
+  <h1>🚨 爆发雷达（冷启动专用）</h1>
+  <div class="sub">
+    专抓 FIGHT 这类<b class="up">冷启动爆发</b>：启动前无任何潜伏信号（量 0.1x、OI 缩量），起爆后第一小时量能 40~130 倍、OI 急增而<b class="gold">涨幅还没拉开</b>——这 1~4 小时是唯一介入窗口，日线级潜伏扫描碰不到它。<br>
+    <b class="gold">与妖币/埋伏的分工</b>：潜伏型（横盘吸筹、OI 缓慢建仓）看妖币/埋伏页；冷启动型（消息驱动、量直接 40 倍）看这里。<b>已涨超 50% 的自动排除——雷达抓初期，不追顶部</b>。
+  </div>
+
+  <div class="bar">
+    <button id="scan" class="go">🚨 立即扫描一轮</button>
+    <label>自动刷新
+      <select id="autoIv">
+        <option value="0">关闭</option>
+        <option value="10" selected>10 秒（最快·发现及时）</option>
+        <option value="30">30 秒</option>
+        <option value="60">60 秒</option>
+        <option value="120">120 秒</option>
+      </select>
+    </label>
+    <label>K线周期
+      <select id="klIv">
+        <option value="5m">5 分钟（最快·噪音大）</option>
+        <option value="15m" selected>15 分钟（推荐·兼顾及时与稳定）</option>
+        <option value="1h">1 小时（最稳·滞后）</option>
+      </select>
+    </label>
+    <label>量比门槛
+      <select id="vrGate">
+        <option value="3" selected>≥3x（敏感·误报多）</option>
+        <option value="5">≥5x（推荐）</option>
+        <option value="10">≥10x（严格）</option>
+      </select>
+    </label>
+    <label>最小成交额
+      <select id="minVol">
+        <option value="1e5">10万U</option>
+        <option value="3e5" selected>30万U</option>
+        <option value="1e6">100万U</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="beepOn" style="vertical-align:-2px;"> 🔊 响铃</label>
+    <label><input type="checkbox" id="notifyOn" checked style="vertical-align:-2px;"> 📱 系统通知</label>
+    <span id="status" class="status">就绪 · 默认 10 秒轮询，发现新爆发更及时（扫描重叠时自动跳过）</span>
+  </div>
+
+  <div class="card">
+    <h2>📡 本轮概况</h2>
+    <div class="chips" id="chips"></div>
+    <div class="note">监控 Gate USDT 合约全市场 → 按成交额与涨幅粗筛 → 逐币拉 1h K 线算量比 → 有量比的再查 OI 急增确认。只显示量比达标的币，无候选时表格为空属正常（爆发本来就是稀疏事件）。<br>
+    <b>表格速读</b>：<span class="sig sig-res">🔥共振n/5</span> 五项对齐越多越真 · <span class="sig sig-stair">📶阶梯</span> 爆拉前的缓慢抬升 · <span class="sig sig-div">⚠背离</span> 放量价跌要躲 · <b>量能加速 ≥1.5x↑</b> 仍在点火、&lt;0.7x↓ 已衰减 · 首见列 <b>🆕</b> 表示本轮首次发现，分钟数越短越早。<br>
+    <b>📱 推送说明</b>：首次勾选"系统通知"会请求浏览器授权；页面开着（含后台）时强爆发/新发现≥55分弹通知+震动。iOS 需先「添加到主屏幕」才支持通知；页面完全关闭后推送停止，后台 tab 轮询会被浏览器降频到 ≥1分钟/次。</div>
+  </div>
+
+  <div class="card">
+    <h2>🚨 爆发排名（点击表头排序）</h2>
+    <div style="overflow:auto;max-height:560px;">
+      <table id="mainTable">
+        <thead><tr>
+          <th data-k="base">币种</th><th data-k="firstMin">首见(分)</th>
+          <th data-k="price">现价</th><th data-k="chg1h">本周期涨幅</th><th data-k="chg24">24h</th>
+          <th data-k="vr">量比</th><th data-k="seq">量连续</th><th data-k="acc">量能加速</th>
+          <th data-k="res">量价共振</th>
+          <th data-k="oi1" title="最近1小时 OI 变化：起爆确认的核心信号">OI 1h</th><th data-k="oi2">OI 2h</th><th data-k="oi24">OI 24h</th>
+          <th data-k="fund">费率</th><th data-k="taker">Taker比</th>
+          <th data-k="score">爆发分</th><th>依据</th>
+        </tr></thead>
+        <tbody id="rankBody"><tr><td colspan="16" class="muted" style="text-align:center;padding:20px;">点击「立即扫描一轮」开始监控</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>🧠 爆发评分构成（满分100）</h2>
+    <div class="flow">
+      <div><b>周期可切换（5m / 15m / 1h）</b> 同一套逻辑跑在不同 K 线周期上：<b>5m 最快</b>（点火 1~2 根就报，但噪音大、假信号多）· <b>15m 推荐</b>（兼顾及时与稳定）· <b>1h 最稳</b>（滞后但准）。量比基准、涨幅阈值、评分档、阶梯判定跨度均随周期自适应</div>
+      <div><b>量比 (30)</b> 进行中根 vs 前 N 根均量（5m 取48根、15m/1h 取24根）。评分档随周期：5m ≥40x+30 / ≥20x+25 / ≥10x+18 / ≥5x+10；15m ≥25x+30 / ≥12x+25 / ≥6x+18 / ≥3x+10；1h ≥20x+30 / ≥10x+25 / ≥5x+18 / ≥3x+10</div>
+      <div><b>⚡ 量能加速 (±6)</b> 进行中根量 ÷ 上一根量：<b>≥1.5x +6</b>（放量仍在加速=真点火）、≥1.1x +3、<b>&lt;0.7x −6</b>（脉冲已衰减=别追）。5m 下最敏感，能抓到"量刚起来还在放大"的黄金窗口</div>
+      <div><b>量能连续 (15)</b> 近 3 根中 ≥2 根放量 ≥3x：真起爆 vs 单根脉冲（插针/诱多）</div>
+      <div><b>OI 急增 (25)</b> 1h OI ≥15% +25、≥8% +18、≥3% +10；<b>OI 反降 ≥5% −15</b>（价涨仓减=平仓上涨，不可持续）</div>
+      <div><b>位置 (15)</b> 24h 涨幅 &lt;15% +15、&lt;30% +10、&lt;45% +5、&gt;50% 排除——抓初期不追顶</div>
+      <div><b>距24h高 (10)</b> 离高点 &lt;10% 说明还在爆发结构内，回调仍可接</div>
+      <div><b>费率 (5/−15)</b> ≤0.05% +5（没人注意）；&gt;0.3% −15（多头已过热，FIGHT 现在就是 0.2%）</div>
+      <div><b>主动买 (5)</b> Taker 买卖比 ≥1.2：真金白银推</div>
+      <div><b>阳线 (5)</b> 当前 1h 根收 &gt; 开</div>
+      <div><b>🔥 量价共振 (0~+10)</b> 放量 / 上涨 / 阳线 / OI增 / Taker买盘 五项对齐：≥4 项 +10，3 项 +5；<b>放量但价跌 −8</b>（⚠背离，多半是出货）。表格🔥标签悬停可见哪几项对齐</div>
+      <div><b>📶 疑似阶梯爬升 (0~+12)</b> 近 8 小时 ≥5 阳、累计涨 5~35%、低点抬高、后半程量能递增 → +8，量价齐升 +12。<b>抓 BASED / RE / Q 那种"爆拉前先缓慢拉几次"的形态</b>：埋伏/妖币页是日级版本，这里是小时级先兆，比爆点更早</div>
+      <div><b>🚀 巨量豁免 (保底62)</b> 量比 ≥30x 的极端放量本身就是最强点火信号：即使 OI 未确认/缺失（小币无 OI 数据、无人建仓），也直接保底 🟠爆发级 → 响铃+通知。RIVER(113x)、FIGHT(40x) 式死筹码小币点火不再被压成沉默脉冲</div>
+    </div>
+    <div class="note" style="margin-top:8px;border-top:1px solid var(--border);padding-top:8px;">
+      <b>分级</b>：🔴 强爆发 ≥75（量比+OI+位置三重确认，优先级最高）· 🟠 爆发 ≥55（进观察，破位即弃）· 🟡 脉冲 ≥35（单根放量 OI 未确认，多半是插针，只记录不动手）。<br>
+      <b>执行纪律</b>：🔴/🟠 出现时看 24h 涨幅——&lt;20% 才考虑首仓；费率&gt;0.3% 或 OI 反降的宁可不碰。爆发币波动极大，止损必须挂硬单（入场 −8~10%），仓位 ≤ 账户 1%。<b>仅供学习，不构成投资建议</b>。
+    </div>
+  </div>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = v => v >= 1000 ? v.toLocaleString("en-US",{maximumFractionDigits:0}) : v >= 1 ? v.toFixed(4) : v.toPrecision(4);
+const cls = v => v > 0 ? "up" : v < 0 ? "down" : "muted";
+const pct = v => (v>0?"+":"") + v.toFixed(2) + "%";
+const usd = v => v >= 1e6 ? (v/1e6).toFixed(1)+"M" : v >= 1e3 ? (v/1e3).toFixed(0)+"K" : v.toFixed(0);
+
+async function jget(url, ms = 9000) {
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), ms);
+  try { const r = await fetch(url, { signal: ctrl.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); }
+  catch (e) { if (e.name === "AbortError") throw new Error("超时"); throw e; }
+  finally { clearTimeout(t); }
+}
+
+/* 黑名单：主流币/稳定币/代币化美股（雷达只看冷启动小币） */
+const BL = new Set(("BTC,ETH,BNB,SOL,XRP,DOGE,ADA,TRX,LINK,DOT,LTC,BCH,XLM,ETC,FIL,ATOM,UNI,AAVE,APT,ARB,OP,SUI,TON,NEAR,ICP,INJ,SEI,TIA,AVAX,MATIC,POL,DAI,USDC,USDT,FDUSD,TUSD,WBTC,CRO,ETHFI,ENA,WIF,BOME,PEPE,SHIB,FLOKI,BONK,ORDI,SATS,RATS,JUP,PYTH,STRK,PENDLE,JTO,ALT,MANTA,ACE,AI16Z,VIRTUAL,GOAT,PNUT,ACT,MOODENG,CHILLGUY,ONDO,FET,RNDR,KAS,W,CFX,ZK,BLUR,GALA,SAND,AXS,CHZ,MANA,ALGO,VET,HBAR,MINA,ROSE,TAO,WLD,ZEC,TRUMP,PUMP,HYPE,SOXL,SOXS,SQQQ,SPY,QQQ,IWM,DIA,TLT,NAS100,SPX,TSLA,NVDA,AAPL,MSFT,AMZN,GOOGL,META,COIN,MSTR,HOOD,CRCL,PLTR,AMD,MSTU,MSTX,MSTZ,EWY,BMNR,CONL,TSLR,METU,FNGU,BULZ,LABU,YINN,TQQQ,SPXL,TECL,NVDU,NVDL,FLNC,IREN,DRAM").split(","));
+
+const GATE = "https://api.gateio.ws/api/v4/futures/usdt";
+/* 周期配置：均量基准根数、阶梯判定跨度、共振涨幅阈值、量比评分档随周期自适应 */
+const IVCFG = {
+  "5m":  { intv:"5m",  limit:64, avgN:48, stairBars:60, greenRate:0.62, chgUp:0.8, tiers:[40,20,10,5], label:"5分" },
+  "15m": { intv:"15m", limit:40, avgN:24, stairBars:24, greenRate:0.62, chgUp:1.2, tiers:[25,12,6,3],  label:"15分" },
+  "1h":  { intv:"1h",  limit:30, avgN:24, stairBars:8,  greenRate:0.62, chgUp:1.5, tiers:[20,10,5,3],  label:"1小时" },
+};
+let rows = [], sortKey = "score", sortDir = -1, scanning = false, autoTimer = null;
+
+/* 首见跟踪：localStorage 记录每个币第一次被雷达看到的时间，用于"持续 X 分钟" */
+const SEEN_KEY = "burst_seen_v1";
+let seen = {};
+try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || "{}"); } catch (e) { seen = {}; }
+function saveSeen() {
+  try {
+    const now = Date.now();
+    for (const k of Object.keys(seen)) if (now - seen[k].first > 7 * 864e5) delete seen[k];
+    localStorage.setItem(SEEN_KEY, JSON.stringify(seen));
+  } catch (e) {}
+}
+
+/* ============ 扫描主流程 ============ */
+async function scan() {
+  if (scanning) return;
+  scanning = true;
+  const st = $("status"); st.className = "status"; st.textContent = "拉取全市场行情...";
+  try {
+    /* 10 秒轮询下复用 8 秒内的全市场行情，减少请求、避免被交易所限频 */
+    const now0 = Date.now();
+    if (!window.__tkCache || now0 - window.__tkCache.at > 8000) {
+      window.__tkCache = { at: now0, data: await jget(`${GATE}/tickers`) };
+    }
+    const tickers = window.__tkCache.data;
+    const minVol = +$("minVol").value, vrGate = +$("vrGate").value;
+    const cfg = IVCFG[$("klIv").value] || IVCFG["15m"];
+    /* 粗筛：成交额达标 + 涨幅在 2%~50%（冷启动初期）+ 黑名单外 */
+    const pool = tickers.filter(t => {
+      const b = (t.contract || "").replace("_USDT", "");
+      const chg = +t.change_percentage || 0, vol = +t.volume_24h_quote || 0;
+      return !BL.has(b) && vol >= minVol && chg >= 2 && chg <= 50 && (+t.last || 0) > 1e-9;
+    });
+    st.textContent = `粗筛 ${pool.length}/${tickers.length} 个，拉 ${cfg.label} K线...`;
+    $("chips").innerHTML = `<span class="chip">监控市场 ${tickers.length}</span><span class="chip ok">粗筛 ${pool.length}</span>`;
+
+    /* 第一级：并行拉对应周期 K线，算量比与连续性 */
+    const out = []; let done = 0;
+    const BATCH = 8;
+    for (let i = 0; i < pool.length; i += BATCH) {
+      await Promise.all(pool.slice(i, i + BATCH).map(async t => {
+        const base = t.contract.replace("_USDT", "");
+        try {
+          const kl = await jget(`${GATE}/candlesticks?contract=${t.contract}&interval=${cfg.intv}&limit=${cfg.limit}`, 8000);
+          if (!Array.isArray(kl) || kl.length < cfg.stairBars + 2) return;
+          const vs = kl.map(k => +(k.sum || 0));
+          const n = vs.length;
+          const vAvg = vs.slice(-(cfg.avgN + 1), -1).reduce((a, x) => a + x, 0) / cfg.avgN;
+          if (vAvg <= 0) return;
+          const vrLive = vs[n-1] / vAvg;            /* 进行中根 */
+          const vrClosed = vs[n-2] / vAvg;          /* 上一根已收盘 */
+          const vr = Math.max(vrLive, vrClosed);
+          if (vr < vrGate) return;
+          const seq = [vs[n-1], vs[n-2], vs[n-3]].filter(v => v / vAvg >= 3).length;
+          const chg1h = (+t.last / +kl[n-2].c - 1) * 100;   /* 当前K线周期涨幅（随周期切换） */
+          const hi24 = Math.max(...kl.slice(-24).map(k => +k.h));
+          /* 量能加速：进行中根量 / 上一根量，>1.5 表示放量仍在加速（真点火），<0.7 表示脉冲已衰减 */
+          const acc = vs[n-2] > 0 ? vs[n-1] / vs[n-2] : 0;
+          /* 疑似阶梯爬升：近 stairBars 根已收K（5m=2h/15m=6h/1h=8h），阳线占比≥greenRate、
+             累计涨5~35%、低点抬高、后半程量能递增。BASED/RE/Q 式缓涨形态，随周期自适应 */
+          let stair = 0, stairRise = 0;
+          const kk = kl.slice(-(cfg.stairBars + 1), -1);
+          if (kk.length >= cfg.stairBars) {
+            const cs8 = kk.map(k => +k.c), os8 = kk.map(k => +k.o), ls8 = kk.map(k => +k.l), vs8 = kk.map(k => +(k.sum || 0));
+            const nb = cs8.length;
+            let green = 0;
+            for (let i = 0; i < nb; i++) if (cs8[i] > os8[i]) green++;
+            const rise = (cs8[nb-1] / cs8[0] - 1) * 100;
+            const lowRecent = Math.min(ls8[nb-2], ls8[nb-1]), lowPrev = Math.min(ls8[0], ls8[1]);
+            const h = Math.floor(nb / 2);
+            const vFirst = vs8.slice(0, h).reduce((a,x)=>a+x,0)/h, vLast = vs8.slice(h).reduce((a,x)=>a+x,0)/(nb-h);
+            if (green >= nb * cfg.greenRate && rise >= 5 && rise <= 35 && lowRecent >= lowPrev * 0.995 && vLast > vFirst * 1.2) {
+              stair = green >= nb * 0.75 && vLast > vFirst * 1.6 ? 12 : 8;
+              stairRise = rise;
+            }
+          }
+          out.push({ base, t, kl, vr, vrLive, vrClosed, seq, chg1h, hi24, stair, stairRise, acc });
+        } catch (e) {}
+        done++;
+      }));
+      st.textContent = `${cfg.label} K线 ${Math.min(done + BATCH, pool.length)}/${pool.length}`;
+    }
+    if (!out.length) {
+      rows = [];
+      st.textContent = `本轮无爆发候选（${tickers.length} 个市场、粗筛 ${pool.length}、量比≥${vrGate}x 为 0）· ${new Date().toLocaleTimeString("zh-CN",{hour12:false})}`;
+      st.className = "status ok";
+      $("chips").innerHTML += `<span class="chip">本轮无候选</span>`;
+      render();
+      scanning = false; return;
+    }
+
+    /* 第二级：只有过量比的才查 OI（省请求） */
+    st.textContent = `OI 确认 ${out.length} 个...`;
+    const list = []; let done2 = 0;
+    for (let i = 0; i < out.length; i += BATCH) {
+      await Promise.all(out.slice(i, i + BATCH).map(async x => {
+        try {
+          const cs = await jget(`${GATE}/contract_stats?contract=${x.t.contract}&interval=1h&limit=25`, 8000);
+          const oi = (cs || []).map(c => +c.open_interest_usd || 0).filter(v => v > 0);
+          if (oi.length >= 4) {
+            x.oi1 = (oi[oi.length-1] / oi[oi.length-2] - 1) * 100;
+            x.oi2 = (oi[oi.length-1] / oi[oi.length-3] - 1) * 100;
+            x.oi24 = (oi[oi.length-1] / oi[0] - 1) * 100;
+          }
+          const last = cs && cs[cs.length-1];
+          if (last && last.lsr_taker) x.taker = +last.lsr_taker;
+        } catch (e) {}
+        done2++;
+      }));
+    }
+
+    /* 评分 */
+    for (const x of out) {
+      const chg24 = +x.t.change_percentage || 0;
+      const fund = +x.t.funding_rate * 100 || null;   /* Gate 费率已是小数 → % */
+      const c = x.kl[x.kl.length-1];
+      const bullish = +c.c >= +c.o;
+      let s = 0; const why = [];
+      const [t4, t3, t2, t1] = cfg.tiers;
+      if (x.vr >= t4) { s += 30; why.push(`量${x.vr.toFixed(0)}x`); }
+      else if (x.vr >= t3) { s += 25; why.push(`量${x.vr.toFixed(1)}x`); }
+      else if (x.vr >= t2) { s += 18; why.push(`量${x.vr.toFixed(1)}x`); }
+      else { s += 10; why.push(`量${x.vr.toFixed(1)}x`); }
+      if (x.seq >= 2) { s += 15; why.push(`连续${x.seq}根`); }
+      /* 量能加速：放量还在加速的才是真点火，脉冲已衰减的扣分 */
+      if (x.acc >= 1.5) { s += 6; why.push(`加速${x.acc.toFixed(1)}x`); }
+      else if (x.acc >= 1.1) { s += 3; }
+      else if (x.acc < 0.7) { s -= 6; why.push(`量衰减${x.acc.toFixed(1)}x⚠`); }
+      if (x.oi1 != null) {
+        if (x.oi1 >= 15) { s += 25; why.push(`OI1h+${x.oi1.toFixed(0)}%`); }
+        else if (x.oi1 >= 8) { s += 18; why.push(`OI1h+${x.oi1.toFixed(0)}%`); }
+        else if (x.oi1 >= 3) { s += 10; why.push(`OI1h+${x.oi1.toFixed(0)}%`); }
+        else if (x.oi1 <= -5) { s -= 15; why.push(`OI1h${x.oi1.toFixed(0)}%平仓涨⚠`); }
+      } else why.push("OI未知");
+      if (chg24 < 15) { s += 15; }
+      else if (chg24 < 30) { s += 10; }
+      else if (chg24 < 45) { s += 5; }
+      const fromHigh = (x.hi24 / +x.t.last - 1) * 100;
+      if (fromHigh < 10) { s += 10; why.push(`距高${fromHigh.toFixed(1)}%`); }
+      if (fund != null) {
+        if (fund <= 0.05) { s += 5; why.push(`费率${fund.toFixed(3)}%冷`); }
+        else if (fund > 0.3) { s -= 15; why.push(`费率${fund.toFixed(2)}%过热⚠`); }
+      }
+      if (x.taker != null && x.taker >= 1.2) { s += 5; why.push(`Taker${x.taker.toFixed(2)}`); }
+      if (bullish) { s += 5; }
+
+      /* 量价共振：放量/上涨/阳线/OI增/Taker买盘 五项对齐度——只有量没有价、仓的更可能是插针 */
+      const resParts = [];
+      if (x.vr >= 5) resParts.push("量");
+      if (x.chg1h >= cfg.chgUp) resParts.push("价");
+      if (bullish) resParts.push("阳");
+      if (x.oi1 != null && x.oi1 >= 3) resParts.push("仓");
+      if (x.taker != null && x.taker >= 1.2) resParts.push("买");
+      x.res = resParts.length; x.resParts = resParts;
+      if (x.res >= 4) { s += 10; why.push(`量价共振${x.res}/5`); }
+      else if (x.res === 3) { s += 5; why.push(`共振${x.res}/5`); }
+      /* 放量但价跌 = 出货背离，不是爆发 */
+      const diverge = x.vr >= 5 && x.chg1h < 0;
+      if (diverge) { s -= 8; why.push("放量价跌·背离⚠"); }
+      x.diverge = diverge;
+      /* 疑似阶梯爬升：多次缓涨蓄势的形态，独立于爆点加分 */
+      if (x.stair >= 8) { s += x.stair; why.push(`疑似阶梯·8h涨${x.stairRise.toFixed(0)}%`); }
+      /* 巨量豁免：量比≥30x 的极端放量本身就是最强点火信号（RIVER 113x、FIGHT 40x 都因 OI
+         未确认/缺失被压成沉默的"脉冲"）——保底爆发级(62)以触发响铃与通知 */
+      if (x.vr >= 30) { s = Math.max(s, 62); why.push(`巨量${x.vr.toFixed(0)}x·OI豁免`); }
+      s = Math.max(0, Math.min(100, s));
+
+      /* 首见跟踪 */
+      const now = Date.now();
+      if (!seen[x.base]) { seen[x.base] = { first: now, lastScore: s }; x.isNew = true; }
+      else { x.isNew = false; if (s > seen[x.base].lastScore) seen[x.base].lastScore = s; }
+      x.firstMin = Math.round((now - seen[x.base].first) / 60000);
+      x.chg24 = chg24; x.price = +x.t.last; x.fund = fund; x.score = s; x.why = why;
+      list.push(x);
+    }
+    saveSeen();
+    rows = list.sort((a, b) => b.score - a.score);
+    const strong = list.filter(x => x.score >= 75).length, burst = list.filter(x => x.score >= 55 && x.score < 75).length;
+    const news = list.filter(x => x.isNew);
+    $("chips").innerHTML = `<span class="chip">监控市场 ${tickers.length}</span><span class="chip ok">粗筛 ${pool.length}</span>` +
+      (strong ? `<span class="chip hot">🔴 强爆发 ${strong}</span>` : "") +
+      (burst ? `<span class="chip hot">🟠 爆发 ${burst}</span>` : "") +
+      `<span class="chip">🟡 脉冲 ${list.length - strong - burst}</span>` +
+      (news.length ? `<span class="chip hot">🆕 本轮新发现 ${news.length}</span>` : "");
+    st.textContent = `完成 ${new Date().toLocaleTimeString("zh-CN",{hour12:false})} · 候选 ${list.length} · 强爆发 ${strong} · 新发现 ${news.length}`;
+    st.className = "status ok";
+    if (strong || news.some(x => x.score >= 55)) {
+      if ($("beepOn").checked) beep();
+      notifyScan(list, news);
+    }
+    render();
+  } catch (e) {
+    st.textContent = "扫描失败：" + e.message;
+    st.className = "status err";
+  }
+  scanning = false;
+}
+
+/* ============ 渲染 ============ */
+function grade(x) {
+  if (x.score >= 75) return `<span class="badge b-strong">🔴 强爆发</span>`;
+  if (x.score >= 55) return `<span class="badge b-burst">🟠 爆发</span>`;
+  return `<span class="badge b-pulse">🟡 脉冲</span>`;
+}
+function sigCell(x) {
+  const a = [];
+  if (x.res >= 4) a.push(`<span class="sig sig-res" title="${x.resParts.join("+")} 对齐">🔥共振${x.res}/5</span>`);
+  if (x.stair >= 8) a.push(`<span class="sig sig-stair" title="近8小时≥5阳、低点抬高、量能递增">📶阶梯</span>`);
+  if (x.diverge) a.push(`<span class="sig sig-div" title="放量但价格下跌">⚠背离</span>`);
+  return a.join("") || `<span class="muted">—</span>`;
+}
+function render() {
+  rows.sort((a, b) => (a[sortKey] > b[sortKey] ? 1 : -1) * sortDir);
+  const tb = $("rankBody"); tb.innerHTML = "";
+  if (!rows.length) {
+    tb.innerHTML = `<tr><td colspan="16" class="muted" style="text-align:center;padding:18px;">本轮无爆发候选——爆发是稀疏事件，持续开启自动刷新等待即可</td></tr>`;
+    return;
+  }
+  for (const x of rows) {
+    const tr = tb.insertRow();
+    if (x.isNew || x.score >= 75) tr.className = "tr-new";
+    const firstTxt = x.firstMin < 60 ? `${x.firstMin}m` : `${Math.floor(x.firstMin/60)}h${x.firstMin%60 ? (x.firstMin%60)+"m" : ""}`;
+    tr.innerHTML = `
+      <td><b>${x.base}</b> <span class="muted" style="font-size:10.5px;">$${usd(+x.t.volume_24h_quote)}</span>${x.isNew ? " 🆕" : ""}</td>
+      <td class="${x.isNew ? "gold" : "muted"}">${firstTxt}</td>
+      <td>${fmt(x.price)}</td>
+      <td class="${cls(x.chg1h)}">${pct(x.chg1h)}</td>
+      <td class="${cls(x.chg24)}">${pct(x.chg24)}</td>
+      <td class="${x.vr >= 10 ? "up" : "gold"}">${x.vr >= 10 ? x.vr.toFixed(0) : x.vr.toFixed(1)}x${x.vrLive > x.vrClosed ? "·进行中" : ""}</td>
+      <td class="${x.seq >= 2 ? "gold" : "muted"}">${x.seq}/3</td>
+      <td class="${x.acc >= 1.5 ? "up" : x.acc < 0.7 ? "down" : "muted"}">${x.acc.toFixed(1)}x${x.acc >= 1.5 ? "↑" : x.acc < 0.7 ? "↓" : ""}</td>
+      <td style="text-align:left;">${sigCell(x)}</td>
+      <td class="${x.oi1 == null ? "muted" : x.oi1 >= 8 ? "up" : x.oi1 <= -5 ? "down" : "muted"}">${x.oi1 != null ? pct(x.oi1) : "—"}</td>
+      <td class="${x.oi2 == null ? "muted" : x.oi2 >= 15 ? "up" : "muted"}">${x.oi2 != null ? pct(x.oi2) : "—"}</td>
+      <td class="${x.oi24 == null ? "muted" : x.oi24 >= 50 ? "up" : "muted"}">${x.oi24 != null ? pct(x.oi24) : "—"}</td>
+      <td class="${x.fund != null && x.fund > 0.3 ? "down" : "muted"}">${x.fund != null ? x.fund.toFixed(4) + "%" : "—"}</td>
+      <td class="${x.taker != null && x.taker >= 1.2 ? "gold" : "muted"}">${x.taker != null ? x.taker.toFixed(2) : "—"}</td>
+      <td><span class="score ${x.score >= 55 ? "up" : "muted"}">${x.score}</span> ${grade(x)}</td>
+      <td style="text-align:left;max-width:260px;" class="muted">${x.why.join(" · ") || "—"}</td>`;
+  }
+}
+document.querySelectorAll("#mainTable th").forEach(th => th.onclick = () => {
+  const k = th.dataset.k; if (!k) return;
+  sortDir = (sortKey === k) ? -sortDir : -1; sortKey = k; render();
+});
+
+/* ============ 系统通知推送 ============ */
+/* 页面开着（含后台）时，强爆发/新发现≥55分弹系统通知+震动，锁屏可收（需浏览器支持 Notification API；
+   iOS 需先把页面"添加到主屏幕"才支持）。后台 tab 轮询会被浏览器降频到 ≥1分钟/次 */
+function gradeTxt(x) {
+  if (x.score >= 75) return "🔴强爆发"; if (x.score >= 55) return "🟠爆发"; return "🟡脉冲";
+}
+function notifyScan(list, news) {
+  try {
+    if (!$("notifyOn").checked || !("Notification" in window) || Notification.permission !== "granted") return;
+    const picks = (news.length ? news.filter(x => x.score >= 55) : list.filter(x => x.score >= 75)).slice(0, 3);
+    let vib = false;
+    for (const x of picks) {
+      const n = new Notification(`🚨 ${x.base} ${gradeTxt(x)} ${x.score}分`, {
+        body: `量${x.vr >= 10 ? x.vr.toFixed(0) : x.vr.toFixed(1)}x · ${x.oi1 != null ? "OI" + pct(x.oi1) : "OI未知"} · 24h${pct(x.chg24)} · 首见${x.firstMin}分\n${x.why.join(" · ")}`,
+        tag: "burst-" + x.base,
+        renotify: true,
+        silent: false,
+      });
+      n.onclick = () => { window.focus(); n.close(); };
+      if (x.score >= 55) vib = true;
+    }
+    if (vib && navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  } catch (e) {}
+}
+
+/* ============ 响铃 ============ */
+let audioCtx = null;
+function beep() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    for (let i = 0; i < 3; i++) {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = "sine"; o.frequency.value = 880 + i * 160;
+      g.gain.setValueAtTime(0.001, audioCtx.currentTime + i * 0.25);
+      g.gain.exponentialRampToValueAtTime(0.12, audioCtx.currentTime + i * 0.25 + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + i * 0.25 + 0.2);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(audioCtx.currentTime + i * 0.25); o.stop(audioCtx.currentTime + i * 0.25 + 0.22);
+    }
+  } catch (e) {}
+}
+
+/* ============ 控制 ============ */
+$("scan").onclick = () => { scan(); };
+$("autoIv").onchange = function () {
+  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+  const iv = +this.value;
+  if (iv > 0) { autoTimer = setInterval(scan, iv * 1000); scan(); }
+};
+/* 周期切换：同步表头标签 + 立即重扫 */
+function syncIvLabel() {
+  const cfg = IVCFG[$("klIv").value] || IVCFG["15m"];
+  const ths = document.querySelectorAll("#mainTable th");
+  for (const th of ths) {
+    if (th.dataset.k === "chg1h") th.textContent = cfg.label + "涨幅";
+    if (th.dataset.k === "vr") th.textContent = cfg.label + "量比";
+  }
+  $("vrGate").title = `${cfg.label}量比门槛：5m建议≥5x，15m建议≥3x，1h建议≥3x`;
+}
+syncIvLabel();
+$("klIv").onchange = () => { rows = []; render(); syncIvLabel(); scan(); };
+/* 系统通知权限：必须在用户点击时请求 */
+$("notifyOn").onchange = function () {
+  if (this.checked && "Notification" in window && Notification.permission !== "granted") {
+    Notification.requestPermission().then(p => { if (p !== "granted") this.checked = false; });
+  }
+};
+
+/* 默认 10 秒：页面打开即自动开跑 */
+if (+$("autoIv").value > 0) {
+  const iv = +$("autoIv").value;
+  autoTimer = setInterval(scan, iv * 1000);
+  scan();
+}
+window.addEventListener("beforeunload", () => { if (autoTimer) clearInterval(autoTimer); });
+</script>
+</body>
+</html>

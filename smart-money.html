@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>链上聪明钱 · 巨鲸流入监控</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--border:#30363d;--text:#e6edf3;--muted:#8b949e;--up:#f85149;--down:#3fb950;--accent:#58a6ff;--warn:#d29922;--gold:#e3b341;--cyan:#39d2c0;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:16px;max-width:1400px;margin:0 auto;font-size:14px;}
+  h1{font-size:19px;margin-bottom:4px;}
+  .sub{color:var(--muted);font-size:12.5px;margin-bottom:12px;line-height:1.7;}
+  .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-bottom:12px;}
+  select,input,button,textarea{background:#21262d;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:13px;font-family:inherit;}
+  input{width:150px;} input.wide{width:420px;max-width:100%;}
+  button{cursor:pointer;} button:hover,select:hover,input:hover{border-color:var(--accent);}
+  .status{font-size:12.5px;color:var(--muted);margin-left:auto;}
+  .status.ok{color:var(--down);}.status.err{color:var(--up);}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:12px;}
+  .card h2{font-size:14px;color:var(--accent);margin-bottom:10px;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th,td{padding:6px 5px;border-bottom:1px solid #21262d;text-align:right;white-space:nowrap;}
+  th{color:var(--muted);font-weight:500;position:sticky;top:0;background:var(--panel);cursor:pointer;}
+  th:first-child,td:first-child{text-align:left;}
+  tr:hover td{background:#1c2129;}
+  .up{color:var(--up);}.down{color:var(--down);}.muted{color:var(--muted);}.gold{color:var(--gold);}.cyan{color:var(--cyan);}
+  .badge{display:inline-block;padding:1px 8px;border-radius:9px;font-size:11px;font-weight:600;}
+  .b-hot{background:rgba(227,179,65,.2);color:var(--gold);}
+  .b-watch{background:rgba(88,166,255,.15);color:var(--accent);}
+  .b-weak{background:rgba(139,148,158,.15);color:var(--muted);}
+  .b-none{background:rgba(63,185,80,.12);color:var(--down);}
+  .b-risk{background:rgba(248,81,73,.18);color:var(--up);}
+  .note{font-size:12px;color:var(--muted);line-height:1.8;}
+  .disclaimer{border-left:3px solid var(--warn);padding-left:10px;}
+  .metric{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px;}
+  .metric > div{background:#1c2129;border-radius:8px;padding:10px 12px;}
+  .metric .k{font-size:11.5px;color:var(--muted);}
+  .metric .v{font-size:17px;font-weight:700;margin-top:2px;}
+  .flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;font-size:12.5px;}
+  .flow div{border-left:3px solid var(--cyan);padding:6px 10px;background:#1c2129;border-radius:0 6px 6px 0;}
+  .flow b{color:var(--cyan);}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  .v-acc{background:rgba(63,185,80,.18);color:var(--down);border:1px solid rgba(63,185,80,.4);}
+  .v-dist{background:rgba(248,81,73,.2);color:var(--up);border:1px solid rgba(248,81,73,.45);}
+  .v-mid{background:rgba(210,153,34,.18);color:var(--gold);border:1px solid rgba(210,153,34,.4);}
+  .tr-in td{background:rgba(63,185,80,.05);} .tr-out td{background:rgba(248,81,73,.05);}
+  @media (max-width:760px){.two{grid-template-columns:1fr;} input{width:120px;}}
+</style>
+</head>
+<body>
+  <h1>💰 链上聪明钱 · 巨鲸流入监控</h1>
+  <div class="sub">
+    通过公共 RPC 节点直读链上 <b class="cyan">ERC-20 Transfer 事件</b>（免 API key），识别<b class="gold">巨鲸大额转账</b>、<b class="gold">交易所热钱包流入/流出</b>、<b class="gold">大户持仓变化</b>与<b class="gold">筹码集中度</b>，为「妖币待选」「埋伏扫描」提供链上复核。<br>
+    <b class="cyan">两种用法</b>：① 单个币种深挖（输入符号→链上扫描）；② <b>一键批量排名</b>（自动发现热门/新池代币 → 逐个跑链上评分 → 输出 0~100 分排名榜）。
+    转入交易所=可能要卖⚠；从交易所提出=囤币信号✅；交易所外大额换手=筹码转移给大户。涨红跌绿。
+  </div>
+
+  <div class="bar">
+    <label>链
+      <select id="chain">
+        <option value="eth" selected>Ethereum</option>
+        <option value="bsc">BNB Chain</option>
+        <option value="base">Base</option>
+      </select>
+    </label>
+    <label>代币符号 <input id="symbol" placeholder="如 PEPE / MOG" style="width:120px;"></label>
+    <label>合约地址(可选) <input id="contract" placeholder="0x…自动解析失败时手填" class="wide" style="width:330px;"></label>
+    <button id="scan">🔍 链上扫描</button>
+    <button id="scanWatch">📋 扫描名单</button>
+    <button id="manageWatch">✏️ 名单</button>
+    <span id="status" class="status">就绪</span>
+  </div>
+
+  <div class="bar">
+    <label>排名池
+      <select id="batchSrc">
+        <option value="trending" selected>🔥 热门成交池（自动发现）</option>
+        <option value="new">🌱 新上线池（打新）</option>
+        <option value="watch">📋 我的名单</option>
+      </select>
+    </label>
+    <label style="display:flex;gap:10px;align-items:center;">链
+      <span><input type="checkbox" id="cEth" checked style="width:auto;"> ETH</span>
+      <span><input type="checkbox" id="cBsc" style="width:auto;"> BSC</span>
+      <span><input type="checkbox" id="cBase" checked style="width:auto;"> Base</span>
+    </label>
+    <label>数量 <select id="batchN"><option>6</option><option selected>10</option><option>16</option></select></label>
+    <button id="rankScan">🏆 全链评分排名</button>
+    <button id="rankStop" style="display:none;">⏹ 停止</button>
+    <span id="rankStatus" class="status">自动发现代币 → 逐个跑链上评分 → 排名</span>
+  </div>
+
+  <div class="card" id="detailCard" style="display:none;">
+    <h2 id="detailTitle">链上剖析</h2>
+    <div class="metric" id="detailMetrics"></div>
+    <div class="two">
+      <div>
+        <h2 style="font-size:13px;">🐋 巨鲸持仓变化（非交易所 · 本窗口）</h2>
+        <div style="overflow:auto;max-height:260px;">
+          <table id="whaleTable">
+            <thead><tr><th>地址</th><th>收到</th><th>发出</th><th>净变化</th></tr></thead>
+            <tbody id="whaleBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <h2 style="font-size:13px;">⏱ 分时段换手热度（大额转账 + 交易所流出）</h2>
+        <div id="hourBars" style="font-size:12px;line-height:1.9;"></div>
+        <div class="note" id="accelNote"></div>
+      </div>
+    </div>
+    <div class="note" id="detailNote" style="margin-top:10px;"></div>
+  </div>
+
+  <div class="card">
+    <h2>🏆 代币评分排名（按聪明钱评分排序，点击表头可切换排序）</h2>
+    <div class="note" id="rankSummary" style="margin-bottom:8px;"></div>
+    <div style="overflow:auto;max-height:440px;">
+      <table id="mainTable">
+        <thead><tr>
+          <th style="text-align:center;">排名</th>
+          <th data-k="symbol">币种</th><th data-k="chain">链</th><th data-k="price">价格</th><th data-k="chg24">24h</th>
+          <th data-k="netFlow">交易所净流入</th><th data-k="bigBuyNet">大额净方向</th><th data-k="bigCnt">大额笔数</th>
+          <th data-k="active">活跃地址</th><th data-k="conc">Top10集中度</th><th data-k="score">聪明钱评分</th><th>判定 / 依据</th>
+        </tr></thead>
+        <tbody id="rankBody"><tr><td colspan="12" class="muted" style="text-align:center;padding:16px;">单个查询：输入币种点「🔍 链上扫描」；批量排名：点「🏆 全链评分排名」</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+    <div class="card">
+      <h2>🧠 聪明钱评分（0~100）</h2>
+      <div class="flow">
+        <div><b>交易所净流出 (25)</b> 巨鲸从热钱包提币囤货：≥$50k +25 / ≥$10k +15；净流入≥$50k 扣20（疑似砸盘）</div>
+        <div><b>大额换手方向 (20)</b> 交易所外 ≥$50k 转账的买卖净方向：≥0.2 强吸筹 +20 / ≥0.05 +12</div>
+        <div><b>大户净增家数 (15)</b> 持仓净增地址数 − 净减地址数：≥5 家 +15 / ≥3 家 +10</div>
+        <div><b>热度加速 (15)</b> 最近 1/4 窗口换手 > 前 3/4 均值 ×1.3：+15（聪明钱正在进场）</div>
+        <div><b>筹码集中度 (10)</b> Top10 占 30%~70% +5（控盘型）；>80% 扣10（老鼠仓/砸盘风险）</div>
+        <div><b>活跃地址 (10)</b> 窗口活跃地址 ≥300 +10 / ≥120 +6 / <40 扣5（无人问津）</div>
+        <div><b>已启动惩罚</b> DEX 24h 涨幅 >30% → 评分减半并标注（不追高）</div>
+      </div>
+      <div class="note" style="margin-top:10px;">
+        最好用的组合：<b>交易所持续净流出 + 大额换手转买方 + 热度近端加速 + 价格还没涨</b> —— 这是巨鲸埋伏的经典链上指纹。若交易所净流入激增且价格已涨，是派发（出货）指纹，回避。
+      </div>
+    </div>
+    <div class="card disclaimer">
+      <h2>⚠️ 能力边界与风险</h2>
+      <div class="note">
+        <b>热钱包地址库覆盖不全</b>：内置 7 个<b>已验证</b>热钱包（ETH：币安8/币安14/OKX/Bybit/Gate；BSC：Gate/币安），Base 暂无——显示「未命中」时该维度不参与判定，该币评分会系统性偏低 10~25 分，请结合大额换手与大户增仓一起看。窗口 = 最近约 8000~16000 个区块（视链 6~27 小时）。<br>
+        <b>批量排名口径不同</b>：为控制耗时，排名扫描把窗口缩短为 ETH 12 小时、BSC/Base 6 小时（单查仍是全窗口），同一代币两次评分可能有 ±10 分差异，<b>排名用于横向比较，不要跨窗口对比绝对分</b>。
+        <b>巨鲸≠聪明钱</b>：大额转账也可能来自做市商调仓、项目方金库；筹码集中度高既可能是控盘拉升，也可能是老鼠仓出货。<br>
+        <b>合约安全不在本页范围</b>：貔貅盘/无限授权需配合合约审计工具。数据仅供学习参考，<b>不构成投资建议</b>。
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="border-color:rgba(57,210,192,.4);">
+    <h2 style="color:var(--cyan);">🐋 狗庄地址追踪（从 Ave / 非小号复制地址，直接链上算持仓变化）</h2>
+    <div class="note" style="margin-bottom:10px;">
+      Ave、非小号等软件的「狗庄持仓变化」本质 = <b class="gold">某地址在某币上的转入/转出 + 当前余额</b>，链上完全公开。粘贴地址和币种，本页直接读链上算给你看，<b class="cyan">免 API key</b>。<br>
+      <b>判定方向</b>：从交易所提币到该地址 = 庄家建仓/囤货 ✅；该地址转回交易所 = 派发/出货 ⚠；交易所外大额换手 = 筹码交接。
+    </div>
+    <div class="bar" style="margin-bottom:10px;">
+      <label>链
+        <select id="wChain">
+          <option value="eth" selected>Ethereum</option>
+          <option value="bsc">BNB Chain</option>
+          <option value="base">Base</option>
+        </select>
+      </label>
+      <label>代币符号 <input id="wSymbol" placeholder="如 PEPE" style="width:110px;"></label>
+      <label>合约(可选) <input id="wContract" placeholder="自动解析失败时手填" style="width:260px;"></label>
+      <label>狗庄地址 <input id="wAddr" placeholder="0x…" class="wide" style="width:340px;"></label>
+      <label>窗口
+        <select id="wHours"><option value="24">24h(推荐)</option><option value="48">48h</option><option value="72">3天(慢)</option></select>
+      </label>
+      <button id="whaleBtn">🕵️ 追踪持仓变化</button>
+    </div>
+    <div class="note" style="margin-bottom:10px;font-size:11.5px;">⏱ 公共节点限流：窗口越大越慢（24h≈8千块约10秒，3天≈2.4万块可能超时）。拉不动就退回 24h，或用表格上方的「合约」精确指定。</div>
+    <div id="whaleResult" style="display:none;">
+      <div id="whaleVerdict" class="note" style="margin-bottom:10px;"></div>
+      <div class="metric" id="whaleMetrics"></div>
+      <div class="two">
+        <div>
+          <h2 style="font-size:13px;">📜 最近大额转账（按时间倒序）</h2>
+          <div style="overflow:auto;max-height:280px;">
+            <table id="whaleTxTable">
+              <thead><tr><th>时间</th><th>方向</th><th>数量</th><th>金额</th><th>对手方</th></tr></thead>
+              <tbody id="whaleTxBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div>
+          <h2 style="font-size:13px;">🎯 持仓变化判定</h2>
+          <div id="whaleDetail" class="note" style="line-height:1.9;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>⚙️ 自定义地址库 & 可选 Etherscan 聪明钱监控</h2>
+    <div class="note" style="margin-bottom:8px;">
+      ① <b>交易所热钱包补充</b>（逗号分隔，永远按流入/流出统计）：<br>
+      <textarea id="exAddr" rows="2" style="width:100%;font-size:12px;" placeholder="0x…,0x…"></textarea><br>
+      ② <b>聪明钱地址监控</b>（可选）：在 etherscan.io 免费注册 API key，即可追踪你指定的聪明钱地址近 7 日<b>跨币种买入榜</b>（哪个币被买入最多）。填入 key 与地址（逗号分隔）：
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <input id="esKey" placeholder="Etherscan API key (可选)" style="width:260px;">
+      <input id="smartAddrs" placeholder="聪明钱地址,逗号分隔" class="wide" style="width:420px;">
+      <button id="trackBtn">🕵️ 追踪聪明钱买什么</button>
+    </div>
+    <div style="overflow:auto;max-height:300px;margin-top:10px;">
+      <table id="trackTable" style="display:none;">
+        <thead><tr><th>代币</th><th>链</th><th>聪明钱净买(7d)</th><th>买入地址数</th><th>最近买入</th></tr></thead>
+        <tbody id="trackBody"></tbody>
+      </table>
+    </div>
+    <div class="note" id="trackNote" style="margin-top:8px;"></div>
+  </div>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmtUsd = v => { const a = Math.abs(v); return (v<0?"-":"") + (a>=1e9 ? (a/1e9).toFixed(2)+"B" : a>=1e6 ? (a/1e6).toFixed(2)+"M" : a>=1e3 ? (a/1e3).toFixed(1)+"K" : a.toFixed(0)); };
+const fmt = v => v >= 1 ? v.toLocaleString("en-US",{maximumFractionDigits:4}) : v.toPrecision(4);
+const fmtQ = v => { const a = Math.abs(v); return (v<0?"-":"") + (a>=1e12 ? (a/1e12).toFixed(2)+"T" : a>=1e9 ? (a/1e9).toFixed(2)+"B" : a>=1e6 ? (a/1e6).toFixed(2)+"M" : a>=1e3 ? (a/1e3).toFixed(1)+"K" : a.toFixed(2)); };
+const pct = v => (v>0?"+":"") + v.toFixed(1) + "%";
+const short = a => a ? a.slice(0,6)+"…"+a.slice(-4) : "—";
+const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+
+const CHAINS = {
+  eth:  { name:"ETH",  chainid:"1",    rpcs:["https://ethereum-rpc.publicnode.com","https://eth.drpc.org","https://1rpc.io/eth"],      sec:12, hours:24 },
+  bsc:  { name:"BSC",  chainid:"56",   rpcs:["https://bsc-rpc.publicnode.com","https://bsc.drpc.org","https://1rpc.io/bnb"],           sec:3,  hours:12 },
+  base: { name:"Base", chainid:"8453", rpcs:["https://base-rpc.publicnode.com","https://base.drpc.org","https://1rpc.io/base"],        sec:2,  hours:8  },
+};
+
+/* 已知交易所热钱包（2026-11 实测：地址持有对应代币余额才算有效） */
+const EX_ADDRS = {
+  eth: [
+    "0xf977814e90da44bfa03b6295a0616a897441acec", // Binance 8
+    "0x28c6c06298d514db089934071355e5743bf21d60", // Binance 14
+    "0x6cc5f688a315f3dc28a7781717a9a798a59fda7b", // OKX
+    "0xf89d7b9c864f589bbf53a82105107622b35eaa40", // Bybit
+    "0x0d0707963952f2fba59dd06f2b425ace40b492fe", // Gate
+  ],
+  bsc: [
+    "0x0d0707963952f2fba59dd06f2b425ace40b492fe", // Gate
+    "0x8894e0a0c962cb723c1976a4421c95949be2d4e3", // Binance BSC
+  ],
+  base: [],
+};
+["eth","bsc","base"].forEach(c => { try { const s = localStorage.getItem("sm_ex_"+c); if (s) EX_ADDRS[c].push(...s.split(",").map(x=>x.trim().toLowerCase()).filter(Boolean)); } catch(e){} });
+const exSet = chain => new Set(EX_ADDRS[chain] || []);
+
+/* 持久化 */
+function persist() {
+  try {
+    localStorage.setItem("sm_ex_"+$("chain").value, $("exAddr").value.trim());
+    localStorage.setItem("sm_key", $("esKey").value.trim());
+    localStorage.setItem("sm_smart", $("smartAddrs").value.trim());
+    localStorage.setItem("sm_contract_"+$("chain").value+"_"+$("symbol").value.trim().toUpperCase(), $("contract").value.trim());
+  } catch(e){}
+}
+function restore() {
+  try {
+    $("exAddr").value = localStorage.getItem("sm_ex_"+$("chain").value) || "";
+    $("esKey").value = localStorage.getItem("sm_key") || "";
+    $("smartAddrs").value = localStorage.getItem("sm_smart") || "";
+  } catch(e){}
+}
+
+/* ============ RPC（多节点回退 + 批量调用） ============ */
+let rpcIdx = 0;
+async function rpcCall(chain, method, params) {
+  const urls = CHAINS[chain].rpcs;
+  let lastErr = null;
+  for (let i = 0; i < urls.length; i++) {
+    const url = urls[(rpcIdx + i) % urls.length];
+    try {
+      const r = await fetch(url, { method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({ jsonrpc:"2.0", id:1, method, params }), signal: AbortSignal.timeout(15000) });
+      const j = await r.json();
+      if (j.result !== undefined) { rpcIdx = (rpcIdx + i) % urls.length; return j.result; }
+      throw new Error(j.error?.message || ("HTTP " + r.status));
+    } catch(e) { lastErr = e; }
+  }
+  throw lastErr || new Error("所有 RPC 节点不可达");
+}
+async function rpcBatch(chain, calls) { // calls: [{method,params}]
+  const urls = CHAINS[chain].rpcs;
+  for (const url of urls) {
+    try {
+      const r = await fetch(url, { method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify(calls.map((c,i) => ({ jsonrpc:"2.0", id:i, method:c.method, params:c.params }))), signal: AbortSignal.timeout(18000) });
+      const j = await r.json();
+      if (Array.isArray(j)) return j.sort((a,b)=>a.id-b.id).map(x => x.result);
+      throw new Error(j.error?.message || "batch error");
+    } catch(e) { lastErr = e; }
+  }
+  throw lastErr || new Error("RPC 批量调用失败");
+}
+const pad = a => "0".repeat(24) + a.slice(2).toLowerCase();
+const safeBig = x => { try { return x && x !== "0x" && x !== "0" ? BigInt(x) : 0n; } catch(e) { return 0n; } };
+async function tokenMeta(chain, addr) { // decimals + totalSupply
+  const [dec, sup] = await rpcBatch(chain, [
+    { method:"eth_call", params:[{ to:addr, data:"0x313ce567" }, "latest"] },
+    { method:"eth_call", params:[{ to:addr, data:"0x18160ddd" }, "latest"] },
+  ]);
+  return { decimals: parseInt(dec, 16) || 18, supply: safeBig(sup) };
+}
+async function balancesOf(chain, addr, holders) {
+  const calls = holders.map(h => ({ method:"eth_call", params:[{ to:addr, data:"0x70a08231"+pad(h) }, "latest"] }));
+  const res = await rpcBatch(chain, calls);
+  return holders.map((h,i) => safeBig(res[i]));
+}
+
+/* ============ 代币解析：DexScreener → GeckoTerminal → DefiLlama 价格 ============ */
+async function resolveToken(chain, symbol, manual, pre) {
+  const out = { contract:null, price:null, chg24:null, pools:new Set(), src:"" };
+  const sym = symbol.toUpperCase();
+  if (pre && pre.contract) {
+    out.contract = pre.contract.toLowerCase();
+    out.price = pre.price != null ? pre.price : null;
+    out.chg24 = pre.chg24 != null ? pre.chg24 : null;
+    if (pre.pool) out.pools.add(pre.pool.toLowerCase());
+    out.src = pre.src || "自动发现";
+  } else if (!manual) {
+    // DexScreener
+    try {
+      const r = await fetch("https://api.dexscreener.com/latest/dex/search?q="+encodeURIComponent(symbol), { signal: AbortSignal.timeout(10000) });
+      const j = await r.json();
+      const pairs = (j.pairs||[]).filter(p => p.chainId===chain && p.baseToken?.symbol?.toUpperCase()===sym && p.baseToken.address);
+      pairs.sort((a,b) => (b.liquidity?.usd||0) - (a.liquidity?.usd||0));
+      if (pairs.length) {
+        const p = pairs[0];
+        out.contract = p.baseToken.address.toLowerCase();
+        out.price = parseFloat(p.priceUsd) || null;
+        out.chg24 = p.priceChange?.h24 != null ? +p.priceChange.h24 : null;
+        pairs.slice(0,6).forEach(x => { if (x.pairAddress) out.pools.add(x.pairAddress.toLowerCase()); });
+        out.src = "DexScreener";
+      }
+    } catch(e) {}
+    // GeckoTerminal
+    if (!out.contract) {
+      const net = chain === "eth" ? "eth" : chain === "bsc" ? "bsc" : "base";
+      try {
+        const r = await fetch("https://api.geckoterminal.com/api/v2/search_pools?query="+encodeURIComponent(symbol)+"&network="+net, { signal: AbortSignal.timeout(10000) });
+        const j = await r.json();
+        const pools = (j.data||[]).filter(p => {
+          const b = p.attributes?.base_token; return b?.symbol?.toUpperCase()===sym && b?.address;
+        }).sort((a,b) => (parseFloat(b.attributes?.reserve_in_usd)||0) - (parseFloat(a.attributes?.reserve_in_usd)||0));
+        if (pools.length) {
+          out.contract = pools[0].attributes.base_token.address.toLowerCase();
+          out.pools.add((pools[0].attributes.address||"").toLowerCase());
+          out.src = "GeckoTerminal";
+        }
+      } catch(e) {}
+    }
+    if (!out.contract) throw new Error("无法自动解析合约（DexScreener/GeckoTerminal 均不可达）——请手动填合约地址");
+  } else {
+    out.contract = manual.toLowerCase(); out.src = "手动合约";
+  }
+  // 价格兜底：DefiLlama → Gate/交易所
+  if (out.price == null) {
+    try {
+      const r = await fetch("https://coins.llama.fi/prices/current/"+chain+":"+out.contract, { signal: AbortSignal.timeout(10000) });
+      const j = await r.json();
+      const c = j.coins && Object.values(j.coins)[0];
+      if (c?.price) { out.price = c.price; out.src += "+Llama"; }
+    } catch(e) {}
+  }
+  // 24h 涨跌兜底：GeckoTerminal 单币信息（与链上拉取并行，不额外等）
+  if (out.chg24 == null) {
+    out.chgPromise = (async () => {
+      try {
+        const r = await fetch(`https://api.geckoterminal.com/api/v2/networks/${chain}/tokens/${out.contract}`,
+          { headers:{ Accept:"application/json;version=20230302" }, signal: AbortSignal.timeout(6000) });
+        const j = await r.json();
+        const v = j.data?.attributes?.price_change_percentage?.h24;
+        return v != null ? +v : null;
+      } catch(e) { return null; }
+    })();
+  }
+  return out;
+}
+
+/* ============ 链上转账获取与剖析 ============ */
+async function fetchTransfers(chain, contract, st, hours, maxLogs) {
+  const latest = parseInt(await rpcCall(chain, "eth_blockNumber", []), 16);
+  const winH = hours || CHAINS[chain].hours;
+  const cap = maxLogs || 20000;
+  const target = Math.round(winH * 3600 / CHAINS[chain].sec);
+  let chunk = 4000, collected = [], fromBlock = latest, gotBlocks = 0;
+  while (gotBlocks < target && collected.length < cap) {
+    const fb = Math.max(1, fromBlock - chunk);
+    let logs;
+    try {
+      logs = await rpcCall(chain, "eth_getLogs", [{ address: contract, topics:[TRANSFER],
+        fromBlock: "0x"+fb.toString(16), toBlock: "0x"+fromBlock.toString(16) }]);
+    } catch(e) {
+      if (chunk > 1000) { chunk = 1500; continue; }  // 响应过大 → 缩小区间重试
+      throw e;
+    }
+    collected.push(...logs);
+    gotBlocks += fromBlock - fb; fromBlock = fb;
+    if (st) st.textContent = `链上拉取 ${gotBlocks}/${target} 块 · ${collected.length} 笔转账`;
+    if (fb <= 1) break;
+    await new Promise(r => setTimeout(r, 150));
+  }
+  return { logs: collected, latest, blocks: gotBlocks };
+}
+
+async function analyzeToken(chain, symbol, manual, st, opts = {}) {
+  const res = await resolveToken(chain, symbol, manual, opts.pre);
+  const { contract, price, pools } = res;
+  const { decimals, supply } = await tokenMeta(chain, contract);
+  const { logs, latest, blocks } = await fetchTransfers(chain, contract, st, opts.hours, opts.maxLogs);
+  if (res.chgPromise) { const v = await res.chgPromise; if (v != null && res.chg24 == null) res.chg24 = v; }
+  const now = Date.now(), sec = CHAINS[chain].sec;
+  const EX = exSet(chain);
+  const P = v => Number(safeBig(v)) / 10 ** decimals;
+  const topicAddr = t => "0x" + t.slice(26);
+  const winH0 = Math.round(blocks * sec / 3600);
+  let totalUsd = 0, bigCnt = 0;
+  const whale = new Map(), hourBuckets = {}, act = new Set();
+  for (const lg of logs) {
+    if (!lg.topics[1] || !lg.topics[2]) continue;
+    const from = topicAddr(lg.topics[1]), to = topicAddr(lg.topics[2]);
+    const usd = P(lg.data || "0x0") * (price || 0);
+    const isPool = pools.has(from) || pools.has(to);
+    if (isPool) continue;
+    totalUsd += usd;
+    act.add(from); act.add(to);
+    const t = now - (latest - parseInt(lg.blockNumber, 16)) * sec * 1000;
+    const hr = Math.floor((now - t) / 3600000);
+    if (!EX.has(from)) { const w = whale.get(to) || { recv:0, sent:0 }; w.recv += usd; whale.set(to, w); }
+    if (!EX.has(to))   { const w = whale.get(from) || { recv:0, sent:0 }; w.sent += usd; whale.set(from, w); }
+    if (usd >= 50000 && hr >= 0 && hr < winH0) { bigCnt++; hourBuckets[hr] = (hourBuckets[hr] || 0) + usd; }
+  }
+  // 交易所净流入：所有窗口转账口径
+  let exInAll = 0, exOutAll = 0, exHits = 0;
+  for (const lg of logs) {
+    if (!lg.topics[1] || !lg.topics[2]) continue;
+    const from = topicAddr(lg.topics[1]), to = topicAddr(lg.topics[2]);
+    if (pools.has(from) || pools.has(to)) continue;
+    const usd = P(lg.data || "0x0") * (price || 0);
+    if (EX.has(to)) { exInAll += usd; exHits++; }
+    if (EX.has(from)) { exOutAll += usd; exHits++; }
+  }
+  const netFlow = exInAll - exOutAll;   // >0 流入交易所（抛压） <0 提币囤币
+  // 巨鲸净变化榜
+  const whales = [...whale.entries()].map(([a,w]) => ({ addr:a, recv:w.recv, sent:w.sent, net:w.recv - w.sent }))
+    .filter(w => w.recv + w.sent >= 10000).sort((a,b) => b.net - a.net);
+  const acc = whales.filter(w => w.net > 0).length, dist = whales.filter(w => w.net < 0).length;
+  // 大额换手净方向：大户收到的净额 vs 发出的净额 占比（-1 卖压 ~ +1 吸筹）
+  const posNet = whales.filter(w => w.net > 0).reduce((a,w) => a + w.net, 0);
+  const negNet = Math.abs(whales.filter(w => w.net < 0).reduce((a,w) => a + w.net, 0));
+  const bigBuyNet = (posNet + negNet) > 0 ? (posNet - negNet) / (posNet + negNet) : 0;
+  // 集中度：按净流入排序 Top10 查余额
+  let conc = null;
+  try {
+    const top = whales.slice(0, 10).map(w => w.addr);
+    const bals = await balancesOf(chain, contract, top);
+    const held = bals.reduce((a,b) => a + Number(b)/10**decimals, 0);
+    const supN = Number(supply)/10**decimals;
+    if (supN > 0) conc = held / supN * 100;
+  } catch(e) {}
+  // 热度加速：最近 1/4 窗口 vs 前 3/4
+  const hrs = Object.keys(hourBuckets).map(Number);
+  const winH = winH0;
+  let accel = null;
+  if (hrs.length) {
+    const recent = hrs.filter(h => h < winH/4).reduce((a,h) => a + hourBuckets[h], 0);
+    const older = hrs.filter(h => h >= winH/4).reduce((a,h) => a + hourBuckets[h], 0);
+    const rAvg = recent / (winH/4), oAvg = older / (winH*3/4);
+    if (oAvg > 0) accel = rAvg / oAvg;
+  }
+  /* ===== 聪明钱评分 ===== */
+  let s = 20; const why = [];
+  if (!price) why.push("缺价格·金额维度失效⚠");
+  if (netFlow < -50000) { s += 25; why.push("交易所大额流出(囤币)"); }
+  else if (netFlow < -10000) { s += 15; why.push("交易所净流出"); }
+  else if (netFlow < 10000) { s += 5; }
+  else if (netFlow < 50000) { why.push("小幅流入交易所"); }
+  else { s -= 20; why.push("大额流入交易所⚠(抛压)"); }
+  if (whales.length >= 3) {
+    if (bigBuyNet >= 0.2) { s += 20; why.push("大额换手偏买方"); }
+    else if (bigBuyNet >= 0.05) { s += 12; why.push("换手略偏买方"); }
+    else if (bigBuyNet < -0.2) { s -= 8; why.push("大额换手偏卖方⚠"); }
+  }
+  const netAcc = acc - dist;
+  if (netAcc >= 5) { s += 15; why.push(`${acc}家大户净增仓`); }
+  else if (netAcc >= 3) { s += 10; why.push(`${acc}家大户净增仓`); }
+  else if (netAcc <= -3) { s -= 10; why.push(`${dist}家大户在派发⚠`); }
+  if (accel != null && accel >= 1.3) { s += 15; why.push("热度近端加速×"+accel.toFixed(1)); }
+  else if (accel != null && accel >= 1.0) { s += 6; }
+  if (conc != null) {
+    if (conc >= 30 && conc <= 70) { s += 5; why.push("筹码控盘型"+conc.toFixed(0)+"%"); }
+    else if (conc > 80) { s -= 10; why.push("筹码过度集中⚠"+conc.toFixed(0)+"%"); }
+  }
+  const actN = act.size;
+  if (actN >= 300) { s += 10; } else if (actN >= 120) { s += 6; } else if (actN < 40) { s -= 5; why.push("链上极冷清"); }
+  const launched = res.chg24 != null && res.chg24 > 30;
+  if (launched) { s = Math.round(s/2); why.push("DEX已涨"+res.chg24.toFixed(0)+"%·减半⚠"); }
+  s = Math.max(0, Math.min(100, s));
+  return { symbol: symbol.toUpperCase(), chain, contract, price: price || null, chg24: res.chg24,
+    netFlow, bigBuyNet, bigCnt, totalUsd, active: actN, conc, accel, whales, acc, dist, winH, exHits,
+    score: s, why, launched, src: res.src, supply, decimals, pools: res.pools.size, ts: Date.now() };
+}
+
+/* ============ 渲染 ============ */
+let rows = [], sortKey = "score", sortDir = -1, lastDetail = null;
+function badge(r) {
+  if (r.launched) return `<span class="badge b-none">已启动·只看回落</span>`;
+  if (r.score >= 70) return `<span class="badge b-hot">聪明钱埋伏候选</span>`;
+  if (r.score >= 55) return `<span class="badge b-watch">值得观察</span>`;
+  if (r.score >= 40) return `<span class="badge b-weak">弱信号</span>`;
+  return `<span class="badge b-risk">回避</span>`;
+}
+function render() {
+  rows.sort((a,b) => {
+    const x = a[sortKey], y = b[sortKey];
+    if (x == null && y == null) return 0;
+    if (x == null) return 1;
+    if (y == null) return -1;
+    return (x > y ? 1 : x < y ? -1 : 0) * sortDir;
+  });
+  const tb = $("rankBody"); tb.innerHTML = "";
+  if (!rows.length) {
+    tb.innerHTML = `<tr><td colspan="12" class="muted" style="text-align:center;padding:16px;">单个查询：输入币种点「🔍 链上扫描」；批量排名：点「🏆 全链评分排名」</td></tr>`;
+    return;
+  }
+  const byScore = [...rows].sort((a,b) => b.score - a.score);
+  const rankOf = new Map(); byScore.forEach((r,i) => rankOf.set(r, i+1));
+  for (const r of rows) {
+    const tr = tb.insertRow();
+    const rk = rankOf.get(r);
+    const medal = rk === 1 ? "🥇" : rk === 2 ? "🥈" : rk === 3 ? "🥉" : rk;
+    const flow = r.exHits > 0
+      ? `<span class="${r.netFlow < -10000 ? "gold" : r.netFlow > 50000 ? "up" : "muted"}">${r.netFlow<0?"流出":"流入"} $${fmtUsd(Math.abs(r.netFlow))}</span>`
+      : `<span class="muted" title="窗口内未命中内置交易所热钱包">未命中</span>`;
+    const dir = Math.abs(r.bigBuyNet) < 0.005 ? `<span class="muted">≈0</span>`
+      : `<span class="${r.bigBuyNet >= 0.05 ? "gold" : r.bigBuyNet < -0.2 ? "down" : "muted"}">${(r.bigBuyNet*100).toFixed(0)}%</span>`;
+    tr.innerHTML = `
+      <td style="text-align:center;font-weight:700;${rk<=3?"color:var(--gold);":""}">${medal}</td>
+      <td><b>${r.symbol}</b></td><td class="muted">${CHAINS[r.chain].name}</td>
+      <td>${r.price != null ? fmt(r.price) : "—"}</td>
+      <td class="${r.chg24 > 0 ? "up" : r.chg24 < 0 ? "down" : "muted"}">${r.chg24 != null ? pct(r.chg24) : "—"}</td>
+      <td>${flow}</td>
+      <td>${dir}</td>
+      <td class="muted">${r.bigCnt}</td>
+      <td class="muted">${r.active}</td>
+      <td class="${r.conc>80 ? "down" : r.conc>=30 && r.conc<=70 ? "gold" : "muted"}">${r.conc > 0 ? (r.conc < 0.5 ? "<0.5%" : r.conc.toFixed(0)+"%") : "—"}</td>
+      <td><b style="font-size:14px;${r.score>=70?"color:var(--gold);":r.score<40?"color:var(--down);":""}">${r.score}</b></td>
+      <td style="text-align:left;max-width:270px;white-space:normal;">${badge(r)} <span class="muted" style="font-size:11px;">${r.why.join(" / ") || "中性"}</span></td>`;
+    tr.style.cursor = "pointer";
+    tr.onclick = () => showDetail(r);
+  }
+}
+function renderSummary(total) {
+  const el = $("rankSummary"); if (!el) return;
+  if (!rows.length) { el.innerHTML = ""; return; }
+  const avg = rows.reduce((a,r) => a + r.score, 0) / rows.length;
+  const hot = rows.filter(r => r.score >= 70 && !r.launched).length;
+  const watchN = rows.filter(r => r.score >= 55 && r.score < 70 && !r.launched).length;
+  const weak = rows.filter(r => r.score < 40).length;
+  const top = [...rows].sort((a,b) => b.score - a.score)[0];
+  const ts = top.ts ? new Date(top.ts).toLocaleString("zh-CN",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}) : "";
+  el.innerHTML = `本次扫描 <b>${rows.length}</b>${total && total>rows.length?" / "+total:""} 个 · 均分 <b>${avg.toFixed(0)}</b> · `
+    + `<span class="gold">埋伏候选 ${hot}</span> · 值得观察 ${watchN} · 回避 ${weak} · 榜首 <b>${top.symbol} ${top.score}分</b>`
+    + (ts ? ` <span class="muted">· ${ts} 更新（点行看明细）</span>` : "");
+}
+function showDetail(r) {
+  lastDetail = r;
+  $("detailCard").style.display = "";
+  $("detailTitle").textContent = `🔬 ${r.symbol} 链上剖析 · ${CHAINS[r.chain].name} · 窗口≈${r.winH}小时 · 数据源 ${r.src}`;
+  const m = (k,v,c) => `<div><div class="k">${k}</div><div class="v ${c||""}">${v}</div></div>`;
+  $("detailMetrics").innerHTML =
+    m("价格", r.price!=null ? fmt(r.price) : "—") +
+    m("DEX 24h", r.chg24!=null ? pct(r.chg24) : "—", r.chg24>0?"up":r.chg24<0?"down":"") +
+    m("窗口总换手", "$"+fmtUsd(r.totalUsd)) +
+    m("交易所净流向", (r.netFlow<0?"流出 ":"流入 ")+"$"+fmtUsd(Math.abs(r.netFlow)), r.netFlow<0?"gold":"up") +
+    m("≥$50k大额笔数", r.bigCnt, r.bigCnt>=5?"gold":"") +
+    m("大户净增/净减", `${r.acc} / ${r.dist}`, r.acc-r.dist>0?"up":"down") +
+    m("Top10集中度", r.conc!=null ? r.conc.toFixed(1)+"%" : "—", r.conc>80?"down":"") +
+    m("热度加速", r.accel!=null ? "×"+r.accel.toFixed(2) : "—", r.accel>=1.3?"up":"");
+  const wb = $("whaleBody"); wb.innerHTML = "";
+  r.whales.slice(0, 12).forEach(w => {
+    const tr = wb.insertRow();
+    tr.innerHTML = `<td class="muted" style="font-family:monospace;">${short(w.addr)}</td>
+      <td class="cyan">$${fmtUsd(w.recv)}</td><td class="muted">$${fmtUsd(w.sent)}</td>
+      <td class="${w.net>0?"up":"down"}">${w.net>0?"+":""}$${fmtUsd(w.net)}</td>`;
+  });
+  // 分时段热度条
+  const hb = {}; r.whaleHour = r.whaleHour || {};
+  const bars = $("hourBars"); bars.innerHTML = "";
+  const hours = Math.min(r.winH, 24);
+  const buckets = Array.from({length: 6}, (_,i) => 0); // 每 winH/6
+  // 用 whaleHour 数据重取太复杂，改从 analyze 传入：简单展示最近/前期对比
+  bars.innerHTML = r.accel != null
+    ? `近 1/4 窗口大额换手强度：<b class="${r.accel>=1.3?"up":r.accel>=1?"gold":"muted"}">×${r.accel.toFixed(2)}</b>（1.0=前期均值）<br>` +
+      `<div style="background:#21262d;height:14px;border-radius:7px;margin-top:6px;position:relative;overflow:hidden;">
+         <div style="position:absolute;right:0;top:0;height:100%;width:25%;background:${r.accel>=1.3?"var(--up)":r.accel>=1?"var(--gold)":"#30363d"};"></div>
+       </div>
+       <span class="muted">右侧亮块 = 最近 1/4 窗口相对强度（越亮越加速）</span>`
+    : `<span class="muted">窗口内无大额转账，无法计算加速</span>`;
+  $("accelNote").textContent = r.accel != null && r.accel >= 1.3 ? "⚡ 大额资金近端正在加速进场/换手，配合价格未启动时是典型埋伏窗口。" : "";
+  $("detailNote").innerHTML = `判定：<b>${badge(r)}</b> ${r.why.join("；") || "链上信号中性"}。合约：<span class="muted" style="font-family:monospace;font-size:11px;">${r.contract}</span>（点击行可回看）。` +
+    (r.exHits === 0 ? `<br><span class="muted">ℹ️ 窗口内未命中交易所热钱包直接转账：资金可能经做市商/中转地址流转，或热钱包库覆盖不全——可在底部自定义地址库补充。</span>` : "");
+}
+document.querySelectorAll("#mainTable th").forEach(th => th.onclick = () => {
+  const k = th.dataset.k; if (!k) return;
+  sortDir = (sortKey === k) ? -sortDir : -1; sortKey = k; render();
+});
+
+/* ============ 扫描 ============ */
+let scanning = false;
+async function scanOne(chain, symbol, manual, st) {
+  const r = await analyzeToken(chain, symbol, manual, st);
+  rows = rows.filter(x => !(x.symbol === r.symbol && x.chain === r.chain));
+  rows.push(r); render(); renderSummary();
+  return r;
+}
+async function scan() {
+  if (scanning) return; scanning = true;
+  const st = $("status"); st.className = "status";
+  try {
+    persist();
+    const chain = $("chain").value;
+    const symbol = $("symbol").value.trim();
+    if (!symbol && !$("contract").value.trim()) { st.textContent = "请输入代币符号或合约地址"; st.className="status err"; scanning=false; return; }
+    const r = await scanOne(chain, symbol || "?", $("contract").value.trim() || null, st);
+    showDetail(r);
+    st.textContent = `${r.symbol} 完成 · 评分 ${r.score}`; st.className = "status ok";
+  } catch(e) {
+    st.textContent = "失败：" + e.message; st.className = "status err";
+  }
+  scanning = false;
+}
+async function scanWatch() {
+  if (scanning) return; scanning = true;
+  const st = $("status"); st.className = "status";
+  try {
+    persist();
+    const list = JSON.parse(localStorage.getItem("sm_watchlist") || "[]");
+    if (!list.length) { st.textContent = "名单为空，先点「✏️ 名单」添加"; st.className="status err"; scanning=false; return; }
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i]; // {symbol, chain, contract}
+      $("chain").value = item.chain; $("symbol").value = item.symbol; $("contract").value = item.contract || "";
+      try {
+        await scanOne(item.chain, item.symbol, item.contract || null, st);
+        st.textContent = `名单 ${i+1}/${list.length} · ${item.symbol} 完成`;
+      } catch(e) { st.textContent = `名单 ${i+1}/${list.length} · ${item.symbol} 失败：${e.message}`; }
+      await new Promise(r => setTimeout(r, 800));
+    }
+    st.textContent = `名单扫描完成 · ${list.length} 个币`; st.className = "status ok";
+    saveRank();
+  } catch(e) { st.textContent = "失败：" + e.message; st.className = "status err"; }
+  scanning = false;
+}
+function manageWatch() {
+  const cur = JSON.parse(localStorage.getItem("sm_watchlist") || "[]");
+  const lines = cur.map(x => `${x.chain}:${x.symbol}${x.contract ? ":"+x.contract : ""}`).join("\n");
+  const txt = prompt("名单格式（每行一条）：\neth:PEPE:0x合约\nbsc:FLOKI:0x合约（合约可从 etherscan/bscscan 代币页复制）\n只填 eth:PEPE 也可以，自动从 DexScreener 解析合约", lines);
+  if (txt == null) return;
+  const list = txt.split("\n").map(l => l.trim()).filter(Boolean).map(l => {
+    const [chain, symbol, contract] = l.split(":");
+    return { chain: (chain||"eth").toLowerCase(), symbol: (symbol||"").trim(), contract: (contract||"").trim() };
+  }).filter(x => x.symbol);
+  localStorage.setItem("sm_watchlist", JSON.stringify(list));
+  $("status").textContent = `名单已保存 ${list.length} 条`;
+}
+
+/* ============ 批量：自动发现候选 → 逐个评分 → 排名 ============ */
+const BAD_SYM = new Set(["USDT","USDC","DAI","BUSD","TUSD","USDD","FDUSD","USDP","GUSD","FRAX","LUSD","PYUSD","USDE","SUSDE",
+  "WETH","WBNB","WBTC","CBBTC","STETH","WSTETH","WEETH","EZETH","RSETH","ANKRETH","RETH","METH","SFRXETH",
+  "SNDK","SOXS","OPENAI","QQQ","XAUT","PAXG","NVDA","TSLA","SPY","IBIT","GLD"]);
+/* 内置候选池：GeckoTerminal 不可达（国内直连/限频）时的兜底，全部为已验证真实合约 */
+const BUILTIN = [
+  { chain:"eth", symbol:"PEPE",  contract:"0x6982508145454ce325ddbe47a25d4ec3d2311933" },
+  { chain:"eth", symbol:"SHIB",  contract:"0x95ad61b0a150d79219dcf64e1e6cc01f0b64c4ce" },
+  { chain:"eth", symbol:"MOG",   contract:"0xaaeE1A9723aaDB7afA2810263653A34bA2C21C7a" },
+  { chain:"eth", symbol:"TURBO", contract:"0xa35923162c49cf95e6bf26623385eb431ad920d3" },
+  { chain:"eth", symbol:"UNI",   contract:"0x1f9840a85d5af5bf1d1762f925bdaddc4201f984" },
+  { chain:"eth", symbol:"LINK",  contract:"0x514910771af9ca656af840dff83e8264ecf986ca" },
+  { chain:"eth", symbol:"AAVE",  contract:"0x7fc66500c84a76ad7e9c93437bfc5ac33e2ddae9" },
+  { chain:"bsc", symbol:"CAKE",  contract:"0x0e09fabb73bd3ade0a17ecc321fd13a19e81ce82" },
+  { chain:"bsc", symbol:"DOGE",  contract:"0xba2ae424d960c26247dd6c32edc70b295c744c43" },
+  { chain:"base", symbol:"BRETT", contract:"0x532f27101965dd16442e59d40670faf5ebb142e4" },
+  { chain:"base", symbol:"DEGEN", contract:"0x4ed4e862860bed51a9570b96d89af5e1b0efefed" },
+  { chain:"base", symbol:"TOSHI", contract:"0xac1bd2486aaf3b5c0fc3fd868558b082a531b2b4" },
+];
+let batchRunning = false, batchStop = false;
+
+async function discoverUniverse(mode, chains, need) {
+  if (mode === "watch") {
+    return JSON.parse(localStorage.getItem("sm_watchlist") || "[]")
+      .filter(x => x.symbol).map(x => ({ chain:x.chain, symbol:x.symbol, contract:x.contract || null, price:null, chg24:null }));
+  }
+  const out = [], seen = new Set();
+  const per = Math.max(5, Math.ceil(need * 2 / chains.length));
+  const jobs = chains.map(async chain => {
+    const items = [];
+    const urls = mode === "new"
+      ? [`https://api.geckoterminal.com/api/v2/networks/${chain}/new_pools?page=1`,
+         `https://api.geckoterminal.com/api/v2/networks/${chain}/pools?page=1&sort=h24_volume_usd_desc`]
+      : [`https://api.geckoterminal.com/api/v2/networks/${chain}/pools?page=1&sort=h24_volume_usd_desc`,
+         `https://api.geckoterminal.com/api/v2/networks/${chain}/pools?page=2&sort=h24_volume_usd_desc`];
+    for (const url of urls) {
+      if (items.length >= per) break;
+      try {
+        const r = await fetch(url, { headers:{ Accept:"application/json;version=20230302" }, signal: AbortSignal.timeout(9000) });
+        const j = await r.json();
+        for (const p of (j.data || [])) {
+          const a = p.attributes || {}, b = a.base_token || {};
+          const sym = (b.symbol || "").toUpperCase(), addr = (b.address || "").toLowerCase();
+          if (!addr || !sym || BAD_SYM.has(sym)) continue;
+          items.push({ chain, symbol:sym, contract:addr, pool:(a.address||"").toLowerCase(),
+            price: parseFloat(a.base_token_price_usd) || null,
+            chg24: a.price_change_percentage?.h24 != null ? +a.price_change_percentage.h24 : null,
+            vol: +(a.volume_usd?.h24 || 0), src:"GeckoTerminal" });
+          if (items.length >= per) break;
+        }
+      } catch(e) {}
+    }
+    return items;
+  });
+  const packs = await Promise.all(jobs);
+  for (const items of packs) for (const t of items) {
+    const key = t.chain + ":" + t.contract;
+    if (seen.has(key)) continue;
+    seen.add(key); out.push(t);
+  }
+  const liquid = out.filter(t => !t.vol || t.vol >= 1e5);
+  liquid.sort((a,b) => (b.vol || 0) - (a.vol || 0));
+  if (!liquid.length) {
+    // 自动发现失败（国内直连/限频）→ 内置候选池兜底
+    return BUILTIN.filter(t => chains.includes(t.chain))
+      .slice(0, need).map(t => ({ ...t, price:null, chg24:null, src:"内置池" }));
+  }
+  return liquid.slice(0, need);
+}
+
+async function runRankScan() {
+  if (batchRunning) return;
+  batchRunning = true; batchStop = false;
+  const st = $("rankStatus"); st.className = "status";
+  $("rankScan").disabled = true; $("rankStop").style.display = "";
+  const chains = [["eth",$("cEth")],["bsc",$("cBsc")],["base",$("cBase")]].filter(x => x[1].checked).map(x => x[0]);
+  const need = +$("batchN").value, mode = $("batchSrc").value;
+  try {
+    if (!chains.length) throw new Error("至少勾选一条链");
+    st.textContent = "① 正在发现候选代币…";
+    const uni = await discoverUniverse(mode, chains, need);
+    if (!uni.length) throw new Error("未发现候选：试试勾选更多链，或改用「我的名单」");
+    const fromBuiltin = uni[0].src === "内置池";
+    st.textContent = `① 发现 ${uni.length} 个候选${fromBuiltin ? "（自动发现不可达，用内置池兜底）" : ""}，开始链上评分…`;
+    rows = []; render(); renderSummary();
+    let done = 0, ok = 0;
+    const queue = [...uni];
+    const worker = async () => {
+      while (queue.length && !batchStop) {
+        const t = queue.shift();
+        const hours = t.chain === "eth" ? 12 : 6;
+        try {
+          const r = await Promise.race([
+            analyzeToken(t.chain, t.symbol, t.contract, null, { hours, maxLogs: 6000, pre: t }),
+            new Promise((_, rej) => setTimeout(() => rej(new Error("单币超时90s")), 90000)),
+          ]);
+          rows = rows.filter(x => !(x.symbol === r.symbol && x.chain === r.chain));
+          rows.push(r); ok++;
+          render(); renderSummary(uni.length);
+          st.textContent = `② 评分中 ${done+1}/${uni.length} · ${r.symbol} ${r.score}分`;
+        } catch(e) {
+          st.textContent = `② ${done+1}/${uni.length} · ${t.symbol} 跳过（${String(e.message).slice(0,20)}）`;
+        }
+        done++;
+      }
+    };
+    await Promise.all([worker(), worker()]);
+    render(); renderSummary(uni.length);
+    if (ok) saveRank();
+    st.className = "status ok";
+    st.textContent = `✅ 排名完成 ${ok}/${uni.length} 个` + (rows.length ? ` · 榜首 ${[...rows].sort((a,b)=>b.score-a.score)[0].symbol}` : "");
+  } catch(e) {
+    st.textContent = "失败：" + e.message; st.className = "status err";
+  }
+  $("rankScan").disabled = false; $("rankStop").style.display = "none";
+  batchRunning = false;
+}
+
+function saveRank() {
+  try {
+    localStorage.setItem("sm_rank_last", JSON.stringify({ ts: Date.now(),
+      rows: rows.map(r => ({ ...r, whales:(r.whales || []).slice(0, 12) })) }));
+  } catch(e){}
+}
+function loadRank() {
+  try {
+    const o = JSON.parse(localStorage.getItem("sm_rank_last") || "null");
+    if (!o || !Array.isArray(o.rows) || !o.rows.length) return;
+    rows = o.rows; render(); renderSummary();
+    $("rankSummary").innerHTML += ` <span class="muted">（上次结果 · 点「🏆 全链评分排名」刷新）</span>`;
+  } catch(e){}
+}
+
+/* ============ 聪明钱跨币种追踪（Etherscan V2，可选） ============ */
+$("trackBtn").onclick = async function () {
+  persist();
+  const key = $("esKey").value.trim(), addrs = $("smartAddrs").value.trim().split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
+  const note = $("trackNote");
+  if (!key || !addrs.length) { note.textContent = "需要 Etherscan API key（etherscan.io 免费注册）和至少一个聪明钱地址。"; return; }
+  this.disabled = true; note.textContent = "拉取转账记录…";
+  const tokens = new Map(); // key chain:contract → {symbol, chain, net, addrs:Set, last}
+  const weekAgo = Math.floor(Date.now()/1000) - 7*86400;
+  for (const a of addrs) {
+    for (const cid of ["1","56","8453"]) {
+      try {
+        const url = `https://api.etherscan.io/v2/api?chainid=${cid}&module=account&action=tokentx&address=${a}&startblock=0&endblock=99999999&page=1&offset=100&sort=desc&apikey=${key}`;
+        const j = await (await fetch(url, { signal: AbortSignal.timeout(15000) })).json();
+        if (j.status !== "1") continue;
+        const chainName = cid === "1" ? "ETH" : cid === "56" ? "BSC" : "Base";
+        for (const t of (j.result||[])) {
+          if (+t.timeStamp < weekAgo) continue;
+          const dec = +t.tokenDecimal || 18;
+          const k = cid + ":" + t.contractAddress.toLowerCase();
+          const o = tokens.get(k) || { symbol:t.tokenSymbol, chain:chainName, net:0, addrs:new Set(), last:0 };
+          const v = Number(safeBig(t.value))/10**dec;
+          const usdProxy = v; // 无价格时按数量计，symbol 显示
+          if (t.to.toLowerCase() === a) { o.net += v; o.addrs.add(a); }
+          else o.net -= v;
+          o.last = Math.max(o.last, +t.timeStamp);
+          tokens.set(k, o);
+        }
+      } catch(e) {}
+      await new Promise(r => setTimeout(r, 250)); // 限速
+    }
+  }
+  const arr = [...tokens.values()].filter(t => Math.abs(t.net) > 0).sort((a,b) => b.net - a.net).slice(0, 20);
+  const tt = $("trackTable"); tt.style.display = "";
+  const tb = $("trackBody"); tb.innerHTML = "";
+  arr.forEach(t => {
+    const tr = tb.insertRow();
+    tr.innerHTML = `<td><b>${t.symbol}</b></td><td class="muted">${t.chain}</td>
+      <td class="${t.net>0?"up":"down"}">${t.net>0?"净买 ":"净卖 "}${t.net.toPrecision(4)}</td>
+      <td class="muted">${t.addrs.size} 个地址</td>
+      <td class="muted">${t.last ? new Date(t.last*1000).toLocaleString("zh-CN",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}) : "—"}</td>`;
+  });
+  note.textContent = arr.length
+    ? `按代币数量统计（未换算USD，可自行对照行情）。净买 = 转入该地址的量 − 转出量，多地址合并。价格数据可配合 DexScreener 查看。`
+    : "近 7 日无 ERC-20 代币转账记录（或 key 无效/网络不可达）。";
+  this.disabled = false;
+};
+
+/* ============ 🐋 狗庄地址追踪：某地址在某币上的持仓变化 ============ */
+const EX_NAME = {
+  "0xf977814e90da44bfa03b6295a0616a897441acec":"币安8","0x28c6c06298d514db089934071355e5743bf21d60":"币安14",
+  "0x6cc5f688a315f3dc28a7781717a9a798a59fda7b":"OKX","0xf89d7b9c864f589bbf53a82105107622b35eaa40":"Bybit",
+  "0x0d0707963952f2fba59dd06f2b425ace40b492fe":"Gate","0x8894e0a0c962cb723c1976a4421c95949be2d4e3":"币安BSC",
+};
+function cname(a, EX, pools) {
+  if (EX.has(a)) return "🏦 " + (EX_NAME[a] || "交易所");
+  if (pools.has(a)) return "💧 DEX池";
+  return short(a);
+}
+async function traceWhale() {
+  const chain = $("wChain").value, addr = $("wAddr").value.trim().toLowerCase();
+  const symbol = $("wSymbol").value.trim(), manual = $("wContract").value.trim();
+  const hours = +$("wHours").value;
+  const box = $("whaleResult"), st = $("whaleBtn");
+  if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) { alert("请填有效的 0x 开头的 40 位地址"); return; }
+  if (!symbol && !manual) { alert("请填代币符号或合约地址（要知道是哪个币，才能算这个地址的持仓）"); return; }
+  st.disabled = true; const old = st.textContent; st.textContent = "链上读取中…";
+  box.style.display = "none";
+  const guard = setTimeout(() => { if (st.disabled) { st.textContent = "节点限流·请重试或缩窗口"; st.disabled = false; } }, 90000);
+  try {
+    const res = await resolveToken(chain, symbol || "TOKEN", manual);
+    const { contract, price, pools } = res;
+    const { decimals, supply } = await tokenMeta(chain, contract);
+    const P = v => Number(safeBig(v)) / 10 ** decimals;
+    const EX = exSet(chain);
+    // 1) 当前余额
+    const bals = await balancesOf(chain, contract, [addr]);
+    const bal = P(bals[0]);
+    // 2) 拉该币窗口内转账（复用已验证函数），本地过滤该地址
+    const { logs, latest, blocks } = await fetchTransfers(chain, contract, null, hours, 40000);
+    const sec = CHAINS[chain].sec, now = Date.now();
+    const topicAddr = t => "0x" + t.slice(26);
+    const txs = [];
+    let recvQty = 0, sentQty = 0, exInQty = 0, exOutQty = 0, poolInQty = 0, poolOutQty = 0;
+    for (const lg of logs) {
+      if (!lg.topics[1] || !lg.topics[2]) continue;
+      const from = topicAddr(lg.topics[1]), to = topicAddr(lg.topics[2]);
+      if (from !== addr && to !== addr) continue;
+      const qty = P(lg.data || "0x0"), usd = qty * (price || 0);
+      const t = now - (latest - parseInt(lg.blockNumber, 16)) * sec * 1000;
+      const dir = to === addr ? "IN" : "OUT";
+      const cp = to === addr ? from : to;
+      txs.push({ t, dir, cp, qty, usd, blk: parseInt(lg.blockNumber, 16) });
+      if (dir === "IN") {
+        recvQty += qty;
+        if (EX.has(cp)) exInQty += qty; else if (!pools.has(cp)) poolInQty += qty;
+      } else {
+        sentQty += qty;
+        if (EX.has(cp)) exOutQty += qty; else if (!pools.has(cp)) poolOutQty += qty;
+      }
+    }
+    txs.sort((a, b) => b.t - a.t);
+    const winH = Math.round(blocks * sec / 3600);
+    const netQty = recvQty - sentQty;
+    const begQty = Math.max(0, bal - netQty);        // 期初≈期末−净变化
+    const chgPct = begQty > 0 ? netQty / begQty * 100 : (netQty > 0 ? 100 : 0);
+    const heldPct = supply > 0n ? bal / (Number(supply) / 10 ** decimals) * 100 : null;
+    // 3) 意图判定（庄家视角：提币囤货=建仓，充值交易所=派发）
+    let s = 50; const why = [];
+    if (exOutQty > 0 && price) { const u = exOutQty * price; s -= Math.min(35, u / 20000); why.push(`转回交易所 ${u>=1e3?fmtUsd(u):u.toFixed(0)+"U"} · 派发/出货⚠`); }
+    if (exInQty > 0 && price)  { const u = exInQty * price; s += Math.min(30, u / 20000); why.push(`从交易所提币 ${u>=1e3?fmtUsd(u):u.toFixed(0)+"U"} · 建仓/囤货✅`); }
+    if (poolInQty > 0 && price) { const u = poolInQty * price; s += Math.min(15, u / 50000); why.push(`场外吸筹 ${fmtUsd(u)}`); }
+    if (netQty < 0 && price && Math.abs(netQty * price) > 5000) { s -= 10; why.push("窗口净减仓"); }
+    else if (netQty > 0 && price && netQty * price > 5000) { s += 8; why.push("窗口净增仓"); }
+    if (heldPct != null && heldPct > 5) { s -= 10; why.push(`持仓占流通${heldPct.toFixed(1)}%·控盘/老鼠仓双刃`); }
+    s = Math.max(0, Math.min(100, Math.round(s)));
+    const verdict = exOutQty > exInQty && exOutQty * (price||0) > 5000 ? `<span class="badge v-dist">派发/出货倾向</span>`
+      : exInQty > 0 && exInQty > exOutQty ? `<span class="badge v-acc">建仓/囤货倾向</span>`
+      : `<span class="badge v-mid">调仓/观望</span>`;
+    $("whaleVerdict").innerHTML = `<b style="color:var(--cyan);">${res.symbol || symbol.toUpperCase()}</b> ${short(addr)} · ${CHAINS[chain].name} · 窗口≈${winH}h（${blocks}块）· 价格 ${price ? "$"+fmt(price) : "缺"} ${verdict} <span class="muted">意图分 ${s}/100</span>`;
+    $("whaleMetrics").innerHTML = `
+      <div><div class="k">当前持仓</div><div class="v">${fmtQ(bal)} <span style="font-size:12px;" class="muted">${price?"≈"+fmtUsd(bal*price):""}</span></div></div>
+      <div><div class="k">窗口净变化</div><div class="v ${netQty>=0?"up":"down"}">${netQty>=0?"+":""}${fmtQ(netQty)} <span style="font-size:12px;">(${chgPct>=0?"+":""}${chgPct.toFixed(1)}%)</span></div></div>
+      <div><div class="k">转入 / 转出</div><div class="v" style="font-size:14px;"><span class="up">+${fmtQ(recvQty)}</span> / <span class="down">−${fmtQ(sentQty)}</span></div></div>
+      <div><div class="k">交易所提币 / 充值</div><div class="v" style="font-size:14px;"><span class="up">${fmtQ(exInQty)}</span> / <span class="down">${fmtQ(exOutQty)}</span></div></div>
+      <div><div class="k">占流通量</div><div class="v" style="font-size:15px;">${heldPct!=null?heldPct.toFixed(2)+"%":"—"}</div></div>
+      <div><div class="k">窗口内转账笔数</div><div class="v">${txs.length}</div></div>`;
+    const tb = $("whaleTxBody"); tb.innerHTML = "";
+    if (!txs.length) tb.innerHTML = `<tr><td colspan="5" class="muted" style="text-align:center;padding:14px;">该地址在此窗口、此币上无转账记录（可能地址不对、币不对，或窗口内没动）</td></tr>`;
+    for (const x of txs.slice(0, 40)) {
+      const tr = tb.insertRow(); tr.className = x.dir === "IN" ? "tr-in" : "tr-out";
+      tr.innerHTML = `<td class="muted">${new Date(x.t).toLocaleString("zh-CN",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"})}</td>
+        <td class="${x.dir==="IN"?"up":"down"}">${x.dir==="IN"?"收到":"转出"}</td>
+        <td>${fmtQ(x.qty)}</td><td>${price?"$"+fmtUsd(x.usd):"—"}</td>
+        <td class="muted">${cname(x.cp, EX, pools)}</td>`;
+    }
+    $("whaleDetail").innerHTML = `
+      <b>怎么读这张表</b>：<br>
+      · <span class="up">收到</span> = 转入该地址；<span class="down">转出</span> = 该地址发出。<br>
+      · 对手方是 <b>🏦 交易所</b>：收到→<b class="up">提币囤货</b>（供给减少，利好）；转出→<b class="down">充值砸盘</b>（供给增加，利空）。<br>
+      · 对手方是 <b>💧 DEX池</b>：收到=用别的币换来此币（买入）；转出=卖出。<br>
+      · <b>期初还原</b> ≈ 当前持仓 − 窗口净变化 = ${fmtQ(begQty)}，用来看这段时间是加仓还是减仓。<br>
+      <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);"><b>判定依据</b>：${why.length ? why.join(" · ") : "无显著信号（窗口内交易所/大额动作为空）"}</div>
+      <div style="margin-top:6px;" class="muted">⚠️ 局限：公共节点只能查「指定合约 + 地址」的最近窗口，无法一次列出该地址跨所有币的持仓——那需要 Ave 的付费索引。同一地址请按币逐个追踪；plist 内地址若不是庄家（可能是项目方金库/做市商），判定会失真，需结合 K 线与派发风险一起看。</div>`;
+    box.style.display = "";
+  } catch (e) {
+    alert("追踪失败：" + (e.message || e));
+  } finally {
+    clearTimeout(guard); st.disabled = false; st.textContent = old;
+  }
+}
+$("whaleBtn").onclick = traceWhale;
+
+$("scan").onclick = scan;
+$("scanWatch").onclick = scanWatch;
+$("manageWatch").onclick = manageWatch;
+$("rankScan").onclick = runRankScan;
+$("rankStop").onclick = () => { batchStop = true; $("rankStatus").textContent = "正在停止（等当前代币结束）…"; };
+$("chain").onchange = restore;
+restore();
+loadRank();
+
+/* 预填名单（首次使用，均为已验证真实合约） */
+try {
+  if (!localStorage.getItem("sm_watchlist")) {
+    localStorage.setItem("sm_watchlist", JSON.stringify([
+      { chain:"eth", symbol:"PEPE",  contract:"0x6982508145454ce325ddbe47a25d4ec3d2311933" },
+      { chain:"eth", symbol:"SHIB",  contract:"0x95ad61b0a150d79219dcf64e1e6cc01f0b64c4ce" },
+      { chain:"eth", symbol:"MOG",   contract:"0xaaeE1A9723aaDB7afA2810263653A34bA2C21C7a" },
+      { chain:"eth", symbol:"TURBO", contract:"0xa35923162c49cf95e6bf26623385eb431ad920d3" },
+      { chain:"bsc", symbol:"CAKE",  contract:"0x0e09fabb73bd3ade0a17ecc321fd13a19e81ce82" },
+      { chain:"bsc", symbol:"DOGE",  contract:"0xba2ae424d960c26247dd6c32edc70b295c744c43" },
+      { chain:"base", symbol:"BRETT", contract:"0x532f27101965dd16442e59d40670faf5ebb142e4" },
+      { chain:"base", symbol:"DEGEN", contract:"0x4ed4e862860bed51a9570b96d89af5e1b0efefed" },
+      { chain:"base", symbol:"TOSHI", contract:"0xac1bd2486aaf3b5c0fc3fd868558b082a531b2b4" },
+    ]));
+  }
+} catch(e){}
+</script>
+</body>
+</html>

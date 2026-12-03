@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>主力行为扫描器 · 现货大单 + 盘口 + 链上环境</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--border:#30363d;--text:#e6edf3;--muted:#8b949e;--up:#f85149;--down:#3fb950;--accent:#58a6ff;--warn:#d29922;--gold:#e3b341;--cyan:#39d2c0;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:18px;max-width:1400px;margin:0 auto;font-size:14px;}
+  h1{font-size:20px;margin-bottom:4px;}
+  .sub{color:var(--muted);font-size:12.5px;margin-bottom:12px;line-height:1.6;}
+  .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-bottom:12px;}
+  select,button{background:#21262d;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 12px;font-size:13px;cursor:pointer;}
+  button:hover,select:hover{border-color:var(--accent);}
+  .status{font-size:12.5px;color:var(--muted);margin-left:auto;}
+  .status.ok{color:var(--down);}.status.err{color:var(--up);}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:12px;}
+  .card h2{font-size:14px;color:var(--accent);margin-bottom:10px;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th,td{padding:6px 5px;border-bottom:1px solid #21262d;text-align:right;white-space:nowrap;}
+  th{color:var(--muted);font-weight:500;position:sticky;top:0;background:var(--panel);cursor:pointer;}
+  th:first-child,td:first-child{text-align:left;}
+  tr:hover td{background:#1c2129;}
+  .up{color:var(--up);}.down{color:var(--down);}.muted{color:var(--muted);}.gold{color:var(--gold);}.cyan{color:var(--cyan);}
+  .badge{display:inline-block;padding:1px 8px;border-radius:9px;font-size:11px;font-weight:600;}
+  .b-hot{background:rgba(227,179,65,.2);color:var(--gold);}
+  .b-watch{background:rgba(88,166,255,.15);color:var(--accent);}
+  .b-weak{background:rgba(139,148,158,.15);color:var(--muted);}
+  .b-none{background:rgba(63,185,80,.12);color:var(--down);}
+  .note{font-size:12px;color:var(--muted);line-height:1.8;}
+  .disclaimer{border-left:3px solid var(--warn);padding-left:10px;}
+  .metric{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;}
+  .metric > div{background:#1c2129;border-radius:8px;padding:10px 12px;}
+  .metric .k{font-size:11.5px;color:var(--muted);}
+  .metric .v{font-size:18px;font-weight:700;margin-top:2px;}
+  .flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;font-size:12.5px;}
+  .flow div{border-left:3px solid var(--cyan);padding:6px 10px;background:#1c2129;border-radius:0 6px 6px 0;}
+  .flow b{color:var(--cyan);}
+</style>
+</head>
+<body>
+  <h1>🐋 主力行为扫描器</h1>
+  <div class="sub">
+    用<b class="cyan">多所现货逐笔大单</b>（谁在主动扫货）+ <b class="cyan">盘口买卖墙</b>（挂单意图）+ <b class="cyan">价格位置</b>（还没涨）判断主力吸筹；顶部叠加 BTC/ETH 链上活跃度作大盘环境。
+    逐笔源：币安 + Gate + OKX 合并；盘口：币安 + Gate 合并；链上：Blockchair。涨红跌绿。
+  </div>
+
+  <div class="bar">
+    <label>扫描范围
+      <select id="topN"><option value="20">成交额 Top 20</option><option value="40" selected>Top 40</option><option value="80">Top 80</option></select>
+    </label>
+    <label>已启动排除(24h&gt;)
+      <select id="maxChg"><option value="5">5%</option><option value="8" selected>8%</option><option value="15">15%</option></select>
+    </label>
+    <button id="scan">🔍 开始扫描</button>
+    <button id="autoBtn">▶ 自动扫描(90s)</button>
+    <span id="status" class="status">就绪</span>
+  </div>
+
+  <div class="card">
+    <h2>⛓️ BTC 链上环境（Blockchair 免费数据）</h2>
+    <div class="metric" id="chainMetrics">
+      <div><div class="k">24h 链上交易数</div><div class="v" id="mTx">--</div></div>
+      <div><div class="k">内存池待确认笔数</div><div class="v" id="mPool">--</div></div>
+      <div><div class="k">待确认手续费总额</div><div class="v" id="mFee">--</div></div>
+      <div><div class="k">24h 链上转账额</div><div class="v" id="mVol">--</div></div>
+      <div><div class="k">链上温度</div><div class="v" id="mTemp">--</div></div>
+    </div>
+    <div class="note" style="margin-top:10px;" id="chainNote">加载中...</div>
+  </div>
+
+  <div class="card">
+    <h2>📋 主力吸筹候选（按评分排序，点击表头排序）</h2>
+    <div style="overflow:auto;max-height:540px;">
+      <table id="mainTable">
+        <thead><tr>
+          <th data-k="symbol">币种</th><th data-k="price">价格</th><th data-k="chg24">24h</th>
+          <th data-k="upside">距30日高</th><th data-k="volRatio">量比</th>
+          <th data-k="bigNet">大单净流入</th><th data-k="bigVol">大单额</th><th data-k="buyRatio">主动买占比</th>
+          <th data-k="imbalance">盘口失衡</th><th data-k="score">评分</th><th>计划（进场·止损·目标）</th>
+        </tr></thead>
+        <tbody id="rankBody"><tr><td colspan="11" class="muted" style="text-align:center;padding:20px;">点击「开始扫描」</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+    <div class="card">
+      <h2>🧠 评分构成（满分100）与专家操盘特征</h2>
+      <div class="flow">
+        <div><b>大单净流入 (35)</b> 最近1000笔中金额前10%视为大单：主动买 − 主动卖 ÷ 大单总额</div>
+        <div><b>盘口买墙 (25)</b> 前50档买盘金额 vs 卖盘金额，买方厚 = 有人托底/吸筹</div>
+        <div><b>价格未涨 (20)</b> 24h 横盘且距 30 日高点有空间（主力不想抬价拿货）</div>
+        <div><b>量能温和 (10)</b> 量比 1.2~3 最理想：有量但不夸张</div>
+        <div><b>已启动惩罚</b> 24h 涨幅超阈值 → 标“已启动”，评分作废（不追高）</div>
+      </div>
+      <div class="note" style="margin-top:10px;">
+        主力吸筹的典型组合：<b>价格横盘 + 盘口买墙厚 + 大单主动买占优 + 量比温和放大</b>，四者同现才可信。只有“买墙厚”而无成交，可能是撤单诱多；只有“大单买”但价格已飞天，是接力而非埋伏。
+      </div>
+    </div>
+    <div class="card disclaimer">
+      <h2>⚠️ 能力边界与风险</h2>
+      <div class="note">
+        <b>免费链上数据的局限</b>：Blockchair 免费层只提供全网统计，<b>没有交易所地址标签</b>，无法计算"交易所净流入/流出"（需 Glassnode / CryptoQuant / Arkham 等付费 API，或 Nansen 的 Smart Money 标签）。因此本页链上部分只作<b>大盘环境参考</b>，个股维度用现货微观数据替代。<br><br>
+        <b>风险</b>：盘口挂单可随时撤（假墙诱多）；逐笔大单可能来自做市商对冲；吸筹也可能失败。计划止损=近10日低点−0.5%，RR&lt;2 自动标注放弃。仅供学习，<b>不构成投资建议</b>。
+      </div>
+    </div>
+  </div>
+
+<script src="js/agg.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const fmtB = v => v >= 1e8 ? (v/1e8).toFixed(2)+"亿" : v >= 1e4 ? (v/1e4).toFixed(1)+"万" : v.toFixed(0);
+const fmt = v => v >= 1000 ? v.toLocaleString("en-US",{maximumFractionDigits:0}) : v >= 1 ? v.toFixed(4) : v.toPrecision(4);
+const cls = v => v > 0 ? "up" : v < 0 ? "down" : "muted";
+const pct = v => (v>0?"+":"") + v.toFixed(2) + "%";
+
+const G = "https://api.gateio.ws/api/v4";
+const API = {
+  spotTickers: G + "/spot/tickers",
+  trades: p => `${G}/spot/trades?currency_pair=${p}&limit=1000`,
+  book: p => `${G}/spot/order_book?currency_pair=${p}&limit=50`,
+  kline: p => `${G}/spot/candlesticks?currency_pair=${p}&interval=1d&limit=31`,
+  chain: "https://api.blockchair.com/bitcoin/stats",
+};
+async function jget(url) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(12000) });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+/* ================= 链上环境 ================= */
+async function loadChain() {
+  try {
+    const d = (await jget(API.chain)).data;
+    const tx = d.transactions_24h, pool = d.mempool_transactions;
+    const fee = d.mempool_total_fee_usd, vol = d.volume_24h;
+    $("mTx").textContent = tx ? tx.toLocaleString("en-US") : "--";
+    $("mPool").textContent = pool ? pool.toLocaleString("en-US") : "--";
+    $("mFee").textContent = fee ? "$" + fmtB(fee) : "--";
+    $("mVol").textContent = vol ? "$" + fmtB(vol / 1e8) + " BTC等值" : "--";
+    // 温度：内存池拥堵 + 手续费需求
+    let t = 50, txt = "";
+    if (pool > 150000) { t += 25; txt = "内存池严重拥堵，链上需求旺盛（通常伴随大行情）"; }
+    else if (pool > 80000) { t += 12; txt = "内存池偏拥堵，链上活动活跃"; }
+    else if (pool < 30000) { t -= 15; txt = "内存池空闲，链上活动清淡（观望氛围）"; }
+    else txt = "内存池正常，链上活动中性";
+    if (fee > 20000) { t += 10; txt += "；待确认手续费高，需求强"; }
+    $("mTemp").textContent = t + "/100";
+    $("mTemp").className = "v " + (t >= 65 ? "up" : t <= 40 ? "down" : "muted");
+    $("chainNote").textContent = "判读：" + txt + "。链上活跃度只反映比特币网络整体热度，不能直接对应单个币种；无地址标签的数据源无法给出交易所净流入。";
+  } catch(e) {
+    $("chainNote").textContent = "链上数据暂不可达（Blockchair 限流或网络问题），不影响现货扫描。";
+  }
+}
+
+/* ================= 单币主力行为分析（三所逐笔 + 两所盘口） ================= */
+function analyzeSpot(c, candles, trades, used, book) {
+  const cs = candles.map(k => k.c), hs = candles.map(k => k.h), ls = candles.map(k => k.l), vs = candles.map(k => k.v);
+  const n = cs.length;
+  const price = c.price;
+  const hi30 = Math.max(...hs), lo10 = Math.min(...ls.slice(-10));
+  const upside = (hi30 / price - 1) * 100;
+  const vAvg = vs.slice(-21, -1).reduce((a,x) => a+x, 0) / 20;
+  const volRatio = vAvg > 0 ? vs[n-1] / vAvg : 0;
+
+  // 逐笔大单：三所合并后取金额前10%为"大单"
+  const arr = trades.map(t => ({ side: t.side, usd: t.usd })).filter(t => t.usd > 0);
+  const sorted = arr.map(t => t.usd).sort((a,b) => b - a);
+  const cut = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.1))] || 0;
+  let bBuy = 0, bSell = 0, tBuy = 0, tAll = 0;
+  arr.forEach(t => {
+    tAll += t.usd;
+    if (t.side === "buy") tBuy += t.usd;
+    if (t.usd >= cut && cut > 0) { t.side === "buy" ? bBuy += t.usd : bSell += t.usd; }
+  });
+  const bigNet = (bBuy + bSell) > 0 ? (bBuy - bSell) / (bBuy + bSell) : 0;
+  const buyRatio = tAll > 0 ? tBuy / tAll : 0;
+
+  const imbalance = book.imbalance;
+
+  /* ===== 评分 ===== */
+  let s = 0; const why = [];
+  if (bigNet >= 0.15) { s += 35; why.push("大单强净买"); }
+  else if (bigNet >= 0.05) { s += 25; why.push("大单净买"); }
+  else if (bigNet >= 0) { s += 15; }
+  else { why.push("大单净卖⚠"); }
+
+  if (imbalance >= 0.2) { s += 25; why.push("买墙厚"); }
+  else if (imbalance >= 0.08) { s += 18; why.push("买盘偏厚"); }
+  else if (imbalance >= 0) { s += 10; }
+  else { s += 3; why.push("卖压偏大"); }
+
+  if (c.chg >= -3 && c.chg <= 3) { s += 10; why.push("横盘未涨"); }
+  else if (c.chg > -5 && c.chg <= 5) { s += 6; }
+  if (upside >= 15) { s += 10; why.push("空间≥15%"); }
+  else if (upside >= 8) { s += 5; }
+
+  if (volRatio >= 1.2 && volRatio <= 3) { s += 10; why.push("温和放量"); }
+  else if (volRatio > 3) { s += 6; why.push("放量过热"); }
+  else if (volRatio < 0.7) { s += 2; why.push("缩量"); }
+
+  const launched = c.chg > +$("maxChg").value;
+  if (launched) { s = Math.min(s, 35); why.push("已启动⚠"); }
+
+  const entry = price, stop = lo10 * 0.995, tp1 = hi30;
+  const rr = (tp1 - entry) / Math.max(entry - stop, 1e-12);
+
+  return { symbol: c.base, price, chg24: c.chg, upside, volRatio, bigNet, buyRatio, imbalance,
+    bigVol: bBuy + bSell, score: s, why, entry, stop, tp1, rr, launched,
+    nEx: c.nEx, t2Share: c.t2Share, maxDev: c.maxDev, srcUsed: used.join("+") || "Gate" };
+}
+
+/* ================= 扫描 ================= */
+let rows = [], sortKey = "score", sortDir = -1, scanning = false;
+
+async function scan() {
+  if (scanning) return;
+  scanning = true;
+  const st = $("status"); st.className = "status"; st.textContent = "聚合七所行情...";
+  try {
+    const { data: agg, status } = await AGG.loadTickers(true);
+    if (!status.some(c => c.ok)) { st.textContent = "交易所全部不可达，请开代理"; st.className = "status err"; scanning = false; return; }
+    const universe = Object.values(agg).sort((a,b) => b.vol - a.vol).slice(0, +$("topN").value);
+
+    const out = []; let done = 0;
+    for (let i = 0; i < universe.length; i += 4) {
+      await Promise.all(universe.slice(i, i+4).map(async c => {
+        try {
+          const [k, tr, bk] = await Promise.all([
+            AGG.klines(c.base, "1d", 31),
+            AGG.spotTrades(c.base),
+            AGG.spotBook(c.base),
+          ]);
+          if (k.candles.length >= 26 && tr.trades.length > 20)
+            out.push(analyzeSpot(c, k.candles, tr.trades, tr.used, bk));
+        } catch (e) {}
+        done++; st.textContent = `三所逐笔 + 盘口 ${done}/${universe.length}`;
+      }));
+      await new Promise(r => setTimeout(r, 120));
+    }
+    rows = out.sort((a,b) => b.score - a.score);
+    st.textContent = `完成 · ${out.length} 个币 · 逐笔源 ${[...new Set(out.flatMap(o => o.srcUsed.split("+")))].join("/") || "—"}`;
+    st.className = "status ok";
+    render();
+  } catch(e) {
+    st.textContent = "聚合失败：" + e.message;
+    st.className = "status err";
+  }
+  scanning = false;
+}
+
+/* ================= 渲染 ================= */
+function badge(r) {
+  if (r.launched) return `<span class="badge b-none">已启动·不追</span>`;
+  if (r.score >= 70) return `<span class="badge b-hot">主力吸筹候选</span>`;
+  if (r.score >= 55) return `<span class="badge b-watch">值得观察</span>`;
+  if (r.score >= 40) return `<span class="badge b-weak">弱信号</span>`;
+  return `<span class="badge b-none">放弃</span>`;
+}
+function render() {
+  rows.sort((a,b) => (a[sortKey] > b[sortKey] ? 1 : -1) * sortDir);
+  const tb = $("rankBody"); tb.innerHTML = "";
+  for (const r of rows) {
+    const tr = tb.insertRow();
+    const plan = r.rr >= 2
+      ? `进 ${fmt(r.entry)} · 损 <span class="down">${fmt(r.stop)}</span> · 目 <span class="up">${fmt(r.tp1)}</span> · RR ${r.rr.toFixed(1)}`
+      : `<span class="muted">RR ${r.rr.toFixed(1)}&lt;2 放弃</span>`;
+    tr.innerHTML = `
+      <td><b>${r.symbol}</b></td>
+      <td>${fmt(r.price)}</td>
+      <td class="${cls(r.chg24)}">${pct(r.chg24)}</td>
+      <td class="${r.upside >= 15 ? "gold" : "muted"}">+${r.upside.toFixed(1)}%</td>
+      <td class="muted">${r.volRatio.toFixed(2)}×</td>
+      <td class="${r.bigNet >= 0.05 ? "gold" : r.bigNet < 0 ? "down" : "muted"}">${(r.bigNet*100).toFixed(0)}%</td>
+      <td class="muted">$${fmtB(r.bigVol)}</td>
+      <td class="${r.buyRatio >= 0.55 ? "up" : "muted"}">${(r.buyRatio*100).toFixed(1)}%</td>
+      <td class="${r.imbalance >= 0.08 ? "gold" : r.imbalance < 0 ? "down" : "muted"}">${(r.imbalance*100).toFixed(0)}%</td>
+      <td><span class="score ${cls(r.score >= 40 ? 1 : 0)}">${r.score}</span> ${badge(r)}</td>
+      <td style="text-align:left;max-width:270px;">${plan}<br><span class="muted" style="font-size:11px;">${r.why.join(" / ") || "无特征"}</span></td>`;
+  }
+}
+document.querySelectorAll("#mainTable th").forEach(th => th.onclick = () => {
+  const k = th.dataset.k; if (!k) return;
+  sortDir = (sortKey === k) ? -sortDir : -1; sortKey = k; render();
+});
+
+$("scan").onclick = scan;
+let auto = null;
+$("autoBtn").onclick = function () {
+  if (auto) { clearInterval(auto); auto = null; this.textContent = "▶ 自动扫描(90s)"; }
+  else { auto = setInterval(scan, 90000); this.textContent = "⏸ 停止自动"; scan(); }
+};
+loadChain();
+setInterval(loadChain, 300000);
+</script>
+</body>
+</html>
