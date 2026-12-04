@@ -194,8 +194,8 @@ async function scan() {
     }
     const tickers = window.__tkCache.data;
     const minVol = +$("minVol").value, vrGate = +$("vrGate").value;
-    const vrEff = Math.max(vrGate, cfg.minGate || 0);   /* 1m/3m 下手动门槛自动上浮 */
     const cfg = IVCFG[$("klIv").value] || IVCFG["15m"];
+    const vrEff = Math.max(vrGate, cfg.minGate || 0);   /* 1m/3m 下手动门槛自动上浮 */
     /* 粗筛：成交额达标 + 涨幅在 2%~50%（冷启动初期）+ 黑名单外 */
     const pool = tickers.filter(t => {
       const b = (t.contract || "").replace("_USDT", "");
