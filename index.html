@@ -39,6 +39,13 @@
     border-radius:9px; padding:10px 4px; font-size:13px; cursor:pointer; white-space:nowrap;
   }
   nav button.active { background:rgba(88,166,255,.15); border-color:var(--accent); color:var(--accent); font-weight:600; }
+  #subnav { display:none; gap:6px; margin-top:6px; }
+  #subnav.show { display:flex; }
+  #subnav button {
+    flex:1; background:#161b22; color:var(--muted); border:1px solid var(--border);
+    border-radius:8px; padding:8px 4px; font-size:12px; cursor:pointer; white-space:nowrap;
+  }
+  #subnav button.active { color:var(--accent); border-color:var(--accent); background:rgba(88,166,255,.12); font-weight:600; }
   main { flex:1; position:relative; }
   main iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:var(--bg); display:none; }
   main iframe.show { display:block; }
@@ -60,49 +67,67 @@
     <div class="headrow">
       <div>
         <h1>🐱 小猫猫专业扫描三十年</h1>
-        <div class="sub">多维数据扫描与趋势观察 · 涨红跌绿 · 不构成投资建议 <b id="ver" style="color:#58a6ff;">v58</b></div>
+        <div class="sub">多维数据扫描与趋势观察 · 涨红跌绿 · 不构成投资建议 <b id="ver" style="color:#58a6ff;">v59</b></div>
       </div>
     </div>
     <nav>
-      <button class="active" data-t="t1">📈 指标信号</button>
-      <button data-t="t2">🚀 拉盘扫描</button>
-      <button data-t="t3">🕵️ 埋伏扫描</button>
-      <button data-t="t4">🐋 主力行为</button>
+      <button class="active" data-t="t3">🕵️ 埋伏扫描</button>
       <button data-t="t5">👺 妖币待选</button>
-      <button data-t="t6">🎯 多空雷达</button>
-      <button data-t="t7">💰 聪明钱</button>
-      <button data-t="t8">⚡ 短线伏击</button>
-      <button data-t="t9">🎯 高胜率共振</button>
-      <button data-t="t10">📅 上所·解锁</button>
       <button data-t="t11">🚨 爆发雷达</button>
-      <button data-t="t12">🌐 宏观雷达</button>
+      <button data-g="g1">🌐 宏观·解锁</button>
+      <button data-g="g2">🐋 主力资金</button>
+      <button data-g="g3">⚡ 短线信号</button>
     </nav>
+    <div id="subnav"></div>
   </header>
   <main>
-    <iframe id="t1" class="show" src="signal-dashboard.html?v=58"></iframe>
-    <iframe id="t2" src="derivatives-pump-scanner.html?v=58"></iframe>
-    <iframe id="t3" src="ambush-scanner.html?v=58"></iframe>
-    <iframe id="t4" src="smartmoney-scanner.html?v=58"></iframe>
-    <iframe id="t5" src="meme-scanner.html?v=58"></iframe>
-    <iframe id="t6" src="whale-radar.html?v=58"></iframe>
-    <iframe id="t7" src="smart-money.html?v=58"></iframe>
-    <iframe id="t8" src="breakout-scanner.html?v=58"></iframe>
-    <iframe id="t9" src="precision-scanner.html?v=58"></iframe>
-    <iframe id="t10" src="listing-unlock-radar.html?v=58"></iframe>
-    <iframe id="t11" src="burst-radar.html?v=58"></iframe>
-    <iframe id="t12" src="macro-radar.html?v=58"></iframe>
+    <iframe id="t1" src="signal-dashboard.html?v=59"></iframe>
+    <iframe id="t2" src="derivatives-pump-scanner.html?v=59"></iframe>
+    <iframe id="t3" class="show" src="ambush-scanner.html?v=59"></iframe>
+    <iframe id="t4" src="smartmoney-scanner.html?v=59"></iframe>
+    <iframe id="t5" src="meme-scanner.html?v=59"></iframe>
+    <iframe id="t6" src="whale-radar.html?v=59"></iframe>
+    <iframe id="t7" src="smart-money.html?v=59"></iframe>
+    <iframe id="t8" src="breakout-scanner.html?v=59"></iframe>
+    <iframe id="t10" src="listing-unlock-radar.html?v=59"></iframe>
+    <iframe id="t11" src="burst-radar.html?v=59"></iframe>
+    <iframe id="t12" src="macro-radar.html?v=59"></iframe>
   </main>
   <div id="installTip">点击浏览器菜单 →「添加到主屏幕」，即可像 App 一样使用</div>
   <script>
     /* 头部版本号自动跟随 iframe 缓存版本（?v=NN），以后升级不会再停更 */
     try { const m = (document.getElementById("t3").getAttribute("src") || "").match(/v=(\d+)/); if (m) document.getElementById("ver").textContent = "v" + m[1]; } catch (e) {}
 
+    /* 分组页签：数据-g 的按钮点击后展开二级页签；数据-t 的直接切换 */
+    const GROUPS = {
+      g1: [["t12", "🌐 宏观雷达"], ["t10", "📅 上所·解锁"]],
+      g2: [["t4", "🐋 主力行为"], ["t7", "💰 聪明钱"], ["t6", "🎯 多空雷达"]],
+      g3: [["t8", "⚡ 短线伏击"], ["t2", "🚀 拉盘扫描"], ["t1", "📈 指标信号"]],
+    };
+    const subnav = document.getElementById("subnav");
+    const showFrame = id => {
+      document.querySelectorAll("main iframe").forEach(f => f.classList.remove("show"));
+      document.getElementById(id).classList.add("show");
+    };
     document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
       document.querySelectorAll("nav button").forEach(x => x.classList.remove("active"));
-      document.querySelectorAll("main iframe").forEach(f => f.classList.remove("show"));
       b.classList.add("active");
-      document.getElementById(b.dataset.t).classList.add("show");
+      if (b.dataset.t) {                       /* 直达页：隐藏二级页签 */
+        subnav.classList.remove("show");
+        showFrame(b.dataset.t);
+      } else {                                 /* 分组页：展开二级页签并选中第一项 */
+        const g = GROUPS[b.dataset.g];
+        subnav.innerHTML = g.map(([id, name], i) => `<button data-t="${id}"${i === 0 ? ' class="active"' : ""}>${name}</button>`).join("");
+        subnav.classList.add("show");
+        showFrame(g[0][0]);
+      }
     });
+    subnav.onclick = e => {
+      const b = e.target.closest("button"); if (!b) return;
+      subnav.querySelectorAll("button").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+      showFrame(b.dataset.t);
+    };
 
     // Service Worker 注册（离线可用、可安装）
     if ("serviceWorker" in navigator) {
