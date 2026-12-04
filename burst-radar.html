@@ -64,7 +64,9 @@
     </label>
     <label>K线周期
       <select id="klIv">
-        <option value="5m">5 分钟（最快·噪音大）</option>
+        <option value="1m">1 分钟（抢跑·门槛自动上浮）</option>
+        <option value="3m">3 分钟（折中快）</option>
+        <option value="5m">5 分钟（快·噪音大）</option>
         <option value="15m" selected>15 分钟（推荐·兼顾及时与稳定）</option>
         <option value="1h">1 小时（最稳·滞后）</option>
       </select>
@@ -118,7 +120,7 @@
     <h2>🧠 爆发评分构成（满分100）</h2>
     <div class="flow">
       <div><b>周期可切换（5m / 15m / 1h）</b> 同一套逻辑跑在不同 K 线周期上：<b>5m 最快</b>（点火 1~2 根就报，但噪音大、假信号多）· <b>15m 推荐</b>（兼顾及时与稳定）· <b>1h 最稳</b>（滞后但准）。量比基准、涨幅阈值、评分档、阶梯判定跨度均随周期自适应</div>
-      <div><b>量比 (30)</b> 进行中根 vs 前 N 根均量（5m 取48根、15m/1h 取24根）。评分档随周期：5m ≥40x+30 / ≥20x+25 / ≥10x+18 / ≥5x+10；15m ≥25x+30 / ≥12x+25 / ≥6x+18 / ≥3x+10；1h ≥20x+30 / ≥10x+25 / ≥5x+18 / ≥3x+10</div>
+      <div><b>量比 (30)</b> 进行中根 vs 前 N 根均量（1m 取60根、3m 取24根、5m 取48根、15m/1h 取24根）。评分档随周期：<b>1m ≥100x+30/≥50x+25/≥25x+18/≥12x+10</b>（门槛自动上浮到≥12x、单根成交额≥3000U 才算）；<b>3m ≥60x+30/≥30x+25/≥15x+18/≥8x+10</b>（门槛≥8x、≥5000U）；5m ≥40x+30 / ≥20x+25 / ≥10x+18 / ≥5x+10；15m ≥25x+30 / ≥12x+25 / ≥6x+18 / ≥3x+10；1h ≥20x+30 / ≥10x+25 / ≥5x+18 / ≥3x+10。<b>用法建议</b>：1m 档当"抢跑预警"（响铃早2~4分钟），首仓确认仍以 5m/15m 出现爆发分为准</div>
       <div><b>⚡ 量能加速 (±6)</b> 进行中根量 ÷ 上一根量：<b>≥1.5x +6</b>（放量仍在加速=真点火）、≥1.1x +3、<b>&lt;0.7x −6</b>（脉冲已衰减=别追）。5m 下最敏感，能抓到"量刚起来还在放大"的黄金窗口</div>
       <div><b>量能连续 (15)</b> 近 3 根中 ≥2 根放量 ≥3x：真起爆 vs 单根脉冲（插针/诱多）</div>
       <div><b>OI 急增 (25)</b> 1h OI ≥15% +25、≥8% +18、≥3% +10；<b>OI 反降 ≥5% −15</b>（价涨仓减=平仓上涨，不可持续）</div>
@@ -157,7 +159,11 @@ const BL = new Set(("BTC,ETH,BNB,SOL,XRP,DOGE,ADA,TRX,LINK,DOT,LTC,BCH,XLM,ETC,F
 const GATE = "https://api.gateio.ws/api/v4/futures/usdt";
 /* 周期配置：均量基准根数、阶梯判定跨度、共振涨幅阈值、量比评分档随周期自适应 */
 const IVCFG = {
-  "5m":  { intv:"5m",  limit:64, avgN:48, stairBars:60, greenRate:0.62, chgUp:0.8, tiers:[40,20,10,5], label:"5分" },
+  /* 1m/3m：抢跑档——点火第一根就报，代价是噪音与请求数。门槛(minGate)自动上浮、
+     最小绝对量(minAbs U)防死水币单笔假爆发、巨量豁免与hi24窗口随周期自适应 */
+  "1m":  { intv:"1m", agg:1, limit:260, avgN:60, stairBars:240, greenRate:0.62, chgUp:0.35, tiers:[100,50,25,12], exempt:40, minAbs:3000, minGate:12, hiBars:120, label:"1分" },
+  "3m":  { intv:"1m", agg:3, limit:270, avgN:24, stairBars:80,  greenRate:0.62, chgUp:0.5,  tiers:[60,30,15,8],  exempt:45, minAbs:5000, minGate:8,  hiBars:80,  label:"3分" },
+  "5m":  { intv:"5m",  limit:64, avgN:48, stairBars:60, greenRate:0.62, chgUp:0.8, tiers:[40,20,10,5], exempt:30, label:"5分" },
   "15m": { intv:"15m", limit:40, avgN:24, stairBars:24, greenRate:0.62, chgUp:1.2, tiers:[25,12,6,3],  label:"15分" },
   "1h":  { intv:"1h",  limit:30, avgN:24, stairBars:8,  greenRate:0.62, chgUp:1.5, tiers:[20,10,5,3],  label:"1小时" },
 };
@@ -188,6 +194,7 @@ async function scan() {
     }
     const tickers = window.__tkCache.data;
     const minVol = +$("minVol").value, vrGate = +$("vrGate").value;
+    const vrEff = Math.max(vrGate, cfg.minGate || 0);   /* 1m/3m 下手动门槛自动上浮 */
     const cfg = IVCFG[$("klIv").value] || IVCFG["15m"];
     /* 粗筛：成交额达标 + 涨幅在 2%~50%（冷启动初期）+ 黑名单外 */
     const pool = tickers.filter(t => {
@@ -205,8 +212,20 @@ async function scan() {
       await Promise.all(pool.slice(i, i + BATCH).map(async t => {
         const base = t.contract.replace("_USDT", "");
         try {
-          const kl = await jget(`${GATE}/candlesticks?contract=${t.contract}&interval=${cfg.intv}&limit=${cfg.limit}`, 8000);
+          let kl = await jget(`${GATE}/candlesticks?contract=${t.contract}&interval=${cfg.intv}&limit=${cfg.limit}`, 8000);
           if (!Array.isArray(kl) || kl.length < cfg.stairBars + 2) return;
+          /* 3m 档：Gate 无原生3m K线，用 1m 按3分钟桶聚合 */
+          if (cfg.agg > 1) {
+            const m = new Map();
+            for (const k of kl) {
+              const g = Math.floor(+k.t / (cfg.agg * 60)) * cfg.agg * 60;
+              const cur = m.get(g);
+              if (!cur) m.set(g, { t: g, sum: +(k.sum || 0), o: +k.o, c: +k.c, h: +k.h, l: +k.l });
+              else { cur.sum += +(k.sum || 0); cur.c = +k.c; cur.h = Math.max(cur.h, +k.h); cur.l = Math.min(cur.l, +k.l); }
+            }
+            kl = [...m.values()].sort((a, b) => a.t - b.t);
+            if (kl.length < cfg.stairBars + 2) return;
+          }
           const vs = kl.map(k => +(k.sum || 0));
           const n = vs.length;
           const vAvg = vs.slice(-(cfg.avgN + 1), -1).reduce((a, x) => a + x, 0) / cfg.avgN;
@@ -214,10 +233,12 @@ async function scan() {
           const vrLive = vs[n-1] / vAvg;            /* 进行中根 */
           const vrClosed = vs[n-2] / vAvg;          /* 上一根已收盘 */
           const vr = Math.max(vrLive, vrClosed);
-          if (vr < vrGate) return;
+          if (vr < vrEff) return;
+          /* 1m/3m 最小绝对量：死水币一根K随便10x，没有绝对量兜底全是假爆发 */
+          if (cfg.minAbs && Math.max(vs[n-1], vs[n-2]) < cfg.minAbs) return;
           const seq = [vs[n-1], vs[n-2], vs[n-3]].filter(v => v / vAvg >= 3).length;
           const chg1h = (+t.last / +kl[n-2].c - 1) * 100;   /* 当前K线周期涨幅（随周期切换） */
-          const hi24 = Math.max(...kl.slice(-24).map(k => +k.h));
+          const hi24 = Math.max(...kl.slice(-(cfg.hiBars || 24)).map(k => +k.h));
           /* 量能加速：进行中根量 / 上一根量，>1.5 表示放量仍在加速（真点火），<0.7 表示脉冲已衰减 */
           const acc = vs[n-2] > 0 ? vs[n-1] / vs[n-2] : 0;
           /* 疑似阶梯爬升：近 stairBars 根已收K（5m=2h/15m=6h/1h=8h），阳线占比≥greenRate、
@@ -246,7 +267,7 @@ async function scan() {
     }
     if (!out.length) {
       rows = [];
-      st.textContent = `本轮无爆发候选（${tickers.length} 个市场、粗筛 ${pool.length}、量比≥${vrGate}x 为 0）· ${new Date().toLocaleTimeString("zh-CN",{hour12:false})}`;
+      st.textContent = `本轮无爆发候选（${tickers.length} 个市场、粗筛 ${pool.length}、量比≥${vrEff}x 为 0）· ${new Date().toLocaleTimeString("zh-CN",{hour12:false})}`;
       st.className = "status ok";
       $("chips").innerHTML += `<span class="chip">本轮无候选</span>`;
       render();
@@ -326,7 +347,7 @@ async function scan() {
       if (x.stair >= 8) { s += x.stair; why.push(`疑似阶梯·8h涨${x.stairRise.toFixed(0)}%`); }
       /* 巨量豁免：量比≥30x 的极端放量本身就是最强点火信号（RIVER 113x、FIGHT 40x 都因 OI
          未确认/缺失被压成沉默的"脉冲"）——保底爆发级(62)以触发响铃与通知 */
-      if (x.vr >= 30) { s = Math.max(s, 62); why.push(`巨量${x.vr.toFixed(0)}x·OI豁免`); }
+      if (x.vr >= (cfg.exempt || 30)) { s = Math.max(s, 62); why.push(`巨量${x.vr.toFixed(0)}x·OI豁免`); }
       s = Math.max(0, Math.min(100, s));
 
       /* 首见跟踪 */
@@ -465,7 +486,7 @@ function syncIvLabel() {
     if (th.dataset.k === "chg1h") th.textContent = cfg.label + "涨幅";
     if (th.dataset.k === "vr") th.textContent = cfg.label + "量比";
   }
-  $("vrGate").title = `${cfg.label}量比门槛：5m建议≥5x，15m建议≥3x，1h建议≥3x`;
+  $("vrGate").title = `${cfg.label}量比门槛：5m建议≥5x，15m/1h建议≥3x，1m/3m下自动上浮(≥12x/≥8x)且强制最小绝对量`;
 }
 syncIvLabel();
 $("klIv").onchange = () => { rows = []; render(); syncIvLabel(); scan(); };
