@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🇺🇸 美股·贵金属 — 传统市场风向标</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--border:#30363d;--text:#e6edf3;--muted:#8b949e;--up:#f85149;--down:#3fb950;--accent:#58a6ff;--warn:#d29922;--gold:#e3b341;}
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:18px;max-width:1440px;margin:0 auto;font-size:14px;}
+  h1{font-size:20px;margin-bottom:4px;}
+  .sub{color:var(--muted);font-size:12.5px;margin-bottom:12px;line-height:1.6;}
+  .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-bottom:12px;}
+  button{background:#21262d;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 12px;font-size:13px;cursor:pointer;}
+  button:hover{border-color:var(--accent);}
+  .status{font-size:12.5px;color:var(--muted);margin-left:auto;}
+  .status.ok{color:var(--down);}.status.err{color:var(--up);}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:12px;}
+  .card h2{font-size:14px;color:var(--accent);margin-bottom:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th,td{padding:7px 8px;border-bottom:1px solid #21262d;text-align:right;white-space:nowrap;}
+  th{color:var(--muted);font-weight:500;}
+  th:first-child,td:first-child{text-align:left;}
+  tr:hover td{background:#1c2129;}
+  .up{color:var(--up);}.down{color:var(--down);}.muted{color:var(--muted);}.gold{color:var(--gold);}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:12px;}
+  .kpi{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px 14px;}
+  .kpi h3{font-size:12.5px;color:var(--muted);font-weight:500;margin-bottom:6px;}
+  .kpi .big{font-size:23px;font-weight:700;}
+  .kpi .meta{font-size:12px;color:var(--muted);line-height:1.7;margin-top:4px;}
+  .note{font-size:12px;color:var(--muted);line-height:1.8;}
+  .disclaimer{border-left:3px solid var(--warn);padding-left:10px;}
+  .err{color:var(--up);font-size:12px;}
+  .sig{display:inline-block;padding:2px 9px;border-radius:9px;font-size:11.5px;font-weight:600;margin-left:6px;}
+  .sig-red{background:rgba(248,81,73,.18);color:#ff7b72;}
+  .sig-green{background:rgba(63,185,80,.12);color:var(--down);}
+  .sig-gold{background:rgba(227,179,65,.16);color:var(--gold);}
+  .sig-blue{background:rgba(88,166,255,.14);color:var(--accent);}
+  .ratio-bar{height:12px;border-radius:6px;background:linear-gradient(90deg,#3fb950 0%,#d29922 50%,#f85149 100%);position:relative;margin:10px 0 6px;}
+  .ratio-bar .pin{position:absolute;top:-5px;width:4px;height:22px;background:#fff;border-radius:2px;transform:translateX(-2px);}
+</style>
+</head>
+<body>
+  <h1>🇺🇸 美股·贵金属 <span class="muted" style="font-size:13px;">传统市场风向标</span></h1>
+  <div class="sub">美股三大指数 + 纽约/伦敦黄金白银实时行情 · 数据源：腾讯财经（fetch+GBK，国内直连）· 涨红跌绿 · 不构成投资建议</div>
+
+  <div class="bar">
+    <button id="refresh">🔄 立即刷新</button>
+    <span class="note">自动每 60 秒刷新 · 美股休市时显示最后收盘价</span>
+    <span class="status" id="st">—</span>
+  </div>
+
+  <div class="grid" id="kpis">
+    <div class="kpi"><h3>🇺🇸 道琼斯</h3><div class="big" id="djiV">—</div><div class="meta" id="djiM">加载中…</div></div>
+    <div class="kpi"><h3>🇺🇸 纳斯达克</h3><div class="big" id="ixicV">—</div><div class="meta" id="ixicM">加载中…</div></div>
+    <div class="kpi"><h3>🇺🇸 标普500</h3><div class="big" id="inxV">—</div><div class="meta" id="inxM">加载中…</div></div>
+    <div class="kpi"><h3>🥇 纽约黄金 (COMEX)</h3><div class="big" id="gcV">—</div><div class="meta" id="gcM">加载中…</div></div>
+    <div class="kpi"><h3>🥈 纽约白银 (COMEX)</h3><div class="big" id="siV">—</div><div class="meta" id="siM">加载中…</div></div>
+    <div class="kpi"><h3>🥇 伦敦金（现货黄金）</h3><div class="big" id="xauV">—</div><div class="meta" id="xauM">加载中…</div></div>
+    <div class="kpi"><h3>🥈 伦敦银（现货白银）</h3><div class="big" id="xagV">—</div><div class="meta" id="xagM">加载中…</div></div>
+    <div class="kpi"><h3>⚖️ 金银比（现货）</h3><div class="big" id="ratioV">—</div><div class="meta" id="ratioM">加载中…</div></div>
+  </div>
+
+  <div class="card">
+    <h2>🧭 跨市场风险信号 <span class="sig sig-blue">自动解读</span></h2>
+    <div id="signals" class="note">等待数据…</div>
+  </div>
+
+  <div class="card">
+    <h2>📊 明细数据 <span class="muted" style="font-size:11.5px;">美股：现价/涨跌幅/昨收 · 贵金属：现价/涨跌幅/最高/最低/时间</span></h2>
+    <div style="overflow:auto;">
+      <table id="detail">
+        <thead><tr><th>标的</th><th>现价</th><th>涨跌幅</th><th>昨收</th><th>最高</th><th>最低</th><th>时间</th></tr></thead>
+        <tbody><tr><td colspan="7" class="muted">加载中…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>📖 贵金属与加密市场的联动逻辑</h2>
+    <div class="note">
+      <b>金银比</b> = 现货黄金 ÷ 现货白银。历史中枢约 80：比值走高 = 避险情绪浓、白银工业属性被抛售（常伴随衰退担忧）；比值走低 = 风险偏好回暖、白银跟随工业需求走强。<br>
+      <b>黄金↑ + 美元↑ 同时发生</b> = 避险/地缘危机驱动（非常规状态，值得警惕）；<b>黄金↑ + 美元↓</b> = 典型的宽松预期交易，对加密资产偏多。<br>
+      <b>美股重挫 + 黄金上涨</b> = 资金流入传统避险，加密往往同步承压；<b>美股涨 + 黄金跌</b> = 风险偏好强，利好高贝塔资产（山寨）。<br>
+      <b>注意时差</b>：美股现货 21:30~04:00（北京时间），其余时间显示收盘价；黄金白银近乎 24 小时交易，夜间波动更能反映实时避险情绪。<br>
+      本页只做数据呈现与常识解读，不生成买卖信号——具体决策仍以埋伏/妖币/爆发雷达的盘面结构为准。
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="note disclaimer">⚠ 数据来源为腾讯财经公开接口，可能存在延迟或休市快照；涨红跌绿遵循 A 股习惯。本页为信息工具，不构成任何投资建议。</div>
+  </div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const fmt = (v, d = 2) => (v == null || isNaN(v)) ? "—" : (+v).toLocaleString("en-US", {minimumFractionDigits: d, maximumFractionDigits: d});
+  const cls = v => v > 0 ? "up" : v < 0 ? "down" : "muted";
+  const sign = v => v > 0 ? "+" : "";
+  let timer = null;
+
+  /* 腾讯行情：返回 text/html + CORS*，必须 fetch + GBK 解码 */
+  async function loadQuotes(){
+    const st = $("st"); st.textContent = "拉取中…";
+    try{
+      const c = new AbortController(); const t = setTimeout(() => c.abort(), 12000);
+      const res = await fetch("https://qt.gtimg.cn/q=usDJI,usIXIC,usINX,hf_GC,hf_SI,hf_XAU,hf_XAG&t=" + Date.now(), {signal: c.signal});
+      clearTimeout(t);
+      const txt = new TextDecoder("gbk").decode(await res.arrayBuffer());
+      const raw = code => { const m = txt.match(new RegExp('v_' + code + '="([^"]*)"')); return m ? m[1] : ""; };
+      const grab = code => raw(code).split("~");
+      /* 美股：字段3=现价, 32=涨跌幅%, 31=涨跌额, 4=昨收(部分源) */
+      const us = code => { const f = grab(code); const p = parseFloat(f[3]); if(isNaN(p)) return null;
+        let pct = parseFloat(f[32]); if(isNaN(pct)) pct = parseFloat(f[31]);
+        return {p, pct:isNaN(pct)?0:pct, prev:parseFloat(f[4])||null, hi:parseFloat(f[33])||null, lo:parseFloat(f[34])||null, time:f[30]||""}; };
+      /* 贵金属 hf_ 系列：逗号分隔 [0]现价 [1]涨跌幅% [4]最高 [5]最低 [6]时间 [7]昨收 [13]名称 */
+      const hf = code => { const f = raw(code).split(","); const p = parseFloat(f[0]); if(isNaN(p)) return null;
+        return {p, pct:parseFloat(f[1])||0, hi:parseFloat(f[4])||null, lo:parseFloat(f[5])||null, time:f[6]||"", prev:parseFloat(f[7])||null, name:f[13]||code}; };
+      const D = {dji:us("usDJI"), ixic:us("usIXIC"), inx:us("usINX"), gc:hf("hf_GC"), si:hf("hf_SI"), xau:hf("hf_XAU"), xag:hf("hf_XAG")};
+      if(!D.dji && !D.gc) throw new Error("腾讯接口返回为空");
+      render(D);
+      try{ localStorage.setItem("ksx_usm", JSON.stringify({t:Date.now(), d:D})); }catch(e){}
+      st.textContent = "完成 " + new Date().toTimeString().slice(0,8);
+      st.className = "status ok";
+    }catch(e){
+      st.textContent = "拉取失败：" + e.message;
+      st.className = "status err";
+      let cached = null; try{ cached = JSON.parse(localStorage.getItem("ksx_usm") || "null"); }catch(_){}
+      if(cached && cached.d){ render(cached.d); st.textContent += "（显示缓存 " + new Date(cached.t).toTimeString().slice(0,8) + "）"; }
+    }
+  }
+
+  function kv(id, v, meta){
+    const el = $(id + "V"); if(!el) return;
+    el.textContent = v ? fmt(v.p) : "✕";
+    el.className = "big " + (v ? cls(v.pct) : "muted");
+    $(id + "M").innerHTML = v ? (meta || (sign(v.pct) + fmt(v.pct) + "%" + (v.time ? " · " + v.time : ""))) : '<span class="err">源不可达</span>';
+  }
+
+  function render(D){
+    kv("dji", D.dji); kv("ixic", D.ixic); kv("inx", D.inx);
+    kv("gc", D.gc); kv("si", D.si); kv("xau", D.xau); kv("xag", D.xag);
+    /* 金银比 */
+    const ratio = (D.xau && D.xag && D.xag.p > 0) ? D.xau.p / D.xag.p : null;
+    if(ratio){
+      $("ratioV").textContent = fmt(ratio, 1);
+      const pos = Math.max(0, Math.min(100, (ratio - 60) / 60 * 100));
+      $("ratioM").innerHTML = `<div class="ratio-bar"><div class="pin" style="left:${pos}%;"></div></div>
+        <span class="${ratio > 90 ? 'up' : ratio < 70 ? 'down' : 'gold'}">${ratio > 90 ? "避险主导·白银被抛售" : ratio < 70 ? "风险偏好强·工业需求旺" : "中枢区间·无明显避险溢价"}</span>
+        <div class="muted">历史中枢≈80 · 60为下限/120为上限</div>`;
+    } else $("ratioV").textContent = "—";
+
+    /* 明细表 */
+    const rows = [
+      ["道琼斯", D.dji], ["纳斯达克", D.ixic], ["标普500", D.inx],
+      ["纽约黄金", D.gc], ["纽约白银", D.si], ["伦敦金", D.xau], ["伦敦银", D.xag],
+    ];
+    $("detail").querySelector("tbody").innerHTML = rows.map(([n, v]) =>
+      v ? `<tr><td>${n}</td><td class="${cls(v.pct)}">${fmt(v.p)}</td><td class="${cls(v.pct)}">${sign(v.pct)}${fmt(v.pct)}%</td><td>${v.prev?fmt(v.prev):"—"}</td><td>${v.hi?fmt(v.hi):"—"}</td><td>${v.lo?fmt(v.lo):"—"}</td><td class="muted">${v.time||"—"}</td></tr>`
+        : `<tr><td>${n}</td><td colspan="6" class="err">无数据</td></tr>`
+    ).join("");
+
+    /* 跨市场信号 */
+    const sigs = [];
+    const usAvg = [D.dji, D.ixic, D.inx].filter(Boolean).reduce((a,b) => a + b.pct, 0) / Math.max(1, [D.dji,D.ixic,D.inx].filter(Boolean).length);
+    const goldPct = D.xau ? D.xau.pct : (D.gc ? D.gc.pct : 0);
+    if(usAvg <= -1.5) sigs.push(`<span class="sig sig-red">美股重挫 ${sign(usAvg)}${fmt(usAvg)}%</span> 风险偏好收缩 → 加密短线承压，反弹难持续`);
+    else if(usAvg <= -0.5) sigs.push(`<span class="sig sig-gold">美股走弱 ${sign(usAvg)}${fmt(usAvg)}%</span> 风险偏好轻度收缩`);
+    else if(usAvg >= 1) sigs.push(`<span class="sig sig-green">美股走强 ${sign(usAvg)}${fmt(usAvg)}%</span> 风险偏好回暖 → 利好高贝塔山寨`);
+    else sigs.push(`<span class="sig sig-blue">美股平稳 ${sign(usAvg)}${fmt(usAvg)}%</span> 对加密无方向性引导`);
+    if(goldPct >= 1) sigs.push(`<span class="sig sig-gold">黄金大涨 ${sign(goldPct)}${fmt(goldPct)}%</span> 避险资金涌入 → 关注地缘/流动性事件，加密通常同步承压`);
+    else if(goldPct <= -1) sigs.push(`<span class="sig sig-green">黄金下挫 ${sign(goldPct)}${fmt(goldPct)}%</span> 避险溢价消退 → 风险资产环境改善`);
+    if(ratio){
+      if(ratio > 90) sigs.push(`<span class="sig sig-red">金银比 ${fmt(ratio,1)}</span> 极端避险区 → 衰退/流动性担忧升温`);
+      else if(ratio < 70) sigs.push(`<span class="sig sig-green">金银比 ${fmt(ratio,1)}</span> 风险偏好强 → 白银工业属性受追捧`);
+    }
+    sigs.push(`<div class="muted" style="margin-top:8px;">解读原则：<b>消息改变节奏，盘面改变方向</b>——本页是环境背景，不是买卖信号。加密的进场/止损仍以埋伏页成本结构、妖币页庄家行为、爆发雷达点火确认准。</div>`);
+    $("signals").innerHTML = sigs.map(x => `<div style="margin-bottom:7px;">${x}</div>`).join("");
+  }
+
+  $("refresh").onclick = loadQuotes;
+  loadQuotes();
+  timer = setInterval(loadQuotes, 60000);
+</script>
+</body>
+</html>

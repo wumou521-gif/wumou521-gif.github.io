@@ -85,7 +85,8 @@
         <option value="1e6">100万U</option>
       </select>
     </label>
-    <label><input type="checkbox" id="beepOn" style="vertical-align:-2px;"> 🔊 响铃</label>
+    <label><input type="checkbox" id="beepOn" checked style="vertical-align:-2px;"> 🔊 响铃（爆发级即响，点🔈试听解锁声音）</label>
+    <button id="testBell" style="padding:5px 10px;font-size:11.5px;">🔈 试听</button>
     <label><input type="checkbox" id="notifyOn" checked style="vertical-align:-2px;"> 📱 系统通知</label>
     <span id="status" class="status">就绪 · 默认 10 秒轮询，发现新爆发更及时（扫描重叠时自动跳过）</span>
   </div>
@@ -369,8 +370,8 @@ async function scan() {
       (news.length ? `<span class="chip hot">🆕 本轮新发现 ${news.length}</span>` : "");
     st.textContent = `完成 ${new Date().toLocaleTimeString("zh-CN",{hour12:false})} · 候选 ${list.length} · 强爆发 ${strong} · 新发现 ${news.length}`;
     st.className = "status ok";
-    if (strong || news.some(x => x.score >= 55)) {
-      if ($("beepOn").checked) beep();
+    if (burst || strong || news.length) {
+      if ($("beepOn").checked) unlockAudio(), beep();
       notifyScan(list, news);
     }
     render();
@@ -454,11 +455,18 @@ function notifyScan(list, news) {
   } catch (e) {}
 }
 
-/* ============ 响铃 ============ */
+/* ============ 响铃（移动端须先解锁 AudioContext） ============ */
 let audioCtx = null;
-function beep() {
+function unlockAudio() {
   try {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+  } catch (e) {}
+}
+function beep() {
+  try {
+    unlockAudio();
+    if (!audioCtx || audioCtx.state !== "running") return;
     for (let i = 0; i < 3; i++) {
       const o = audioCtx.createOscillator(), g = audioCtx.createGain();
       o.type = "sine"; o.frequency.value = 880 + i * 160;
@@ -470,6 +478,17 @@ function beep() {
     }
   } catch (e) {}
 }
+/* 用户首次触碰页面任意位置即解锁音频（浏览器自动播放策略要求） */
+["click", "touchstart"].forEach(ev => document.addEventListener(ev, unlockAudio, {once: true, passive: true}));
+$("testBell").onclick = () => {
+  unlockAudio();
+  setTimeout(() => {
+    beep();
+    const st = $("status");
+    st.textContent = audioCtx && audioCtx.state === "running" ? "🔈 已播放试听音（如仍无声请检查手机静音键/媒体音量）" : "🔇 音频被浏览器拦截：请先点页面任意处再试听";
+    st.className = "status " + (audioCtx && audioCtx.state === "running" ? "ok" : "err");
+  }, 120);
+};
 
 /* ============ 控制 ============ */
 $("scan").onclick = () => { scan(); };
