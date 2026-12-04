@@ -1,4 +1,4 @@
-const CACHE = "kitty-scan-v57";
+const CACHE = "kitty-scan-v58";
 // 只缓存静态图标等公开资源；页面（HTML）不缓存，避免绕过登录态
 const ASSETS = ["./manifest.json", "./icon-192.png", "./icon-512.png"];
 

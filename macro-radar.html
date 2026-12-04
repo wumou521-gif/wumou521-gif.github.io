@@ -74,6 +74,11 @@
     <div class="stars muted" id="scStars">☆☆☆</div>
     <div class="sum" id="scSum">分值 0</div>
     <ul class="why" id="scWhy"></ul>
+    <div id="dailyWrap" style="margin-top:12px;display:none;">
+      <div style="font-size:11px;color:#8b949e;margin-bottom:5px;">📅 近10日评分快照（每天首次打开自动存档·当天重开只更新数值）</div>
+      <div id="dailyBars" style="display:flex;gap:4px;align-items:flex-end;height:46px;"></div>
+      <div id="dailyLbls" style="display:flex;gap:4px;font-size:9px;color:#8b949e;margin-top:3px;"></div>
+    </div>
   </div>
 
   <div class="grid">
@@ -349,6 +354,30 @@
     $("scStars").textContent=stars; $("scStars").className="stars "+col;
     $("scSum").textContent=`分值 ${sc>0?"+":""}${sc} · 方向×确定性×(1−已定价)×时间衰减`;
     $("scWhy").innerHTML=(eventTag? [eventTag,...why] : why).join("");
+    /* v58 每日快照：按日期存档到 localStorage（保留30天），形成消息面演变曲线 */
+    try{
+      const d=new Date(), key=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+      const store=JSON.parse(localStorage.getItem("ksx_macro_daily")||"{}");
+      store[key]={sc, dir, stars, fng:FNG?FNG.v:null, dxy:(DXY&&isFinite(DXY.val))?DXY.val:null, t:new Date().toTimeString().slice(0,5)};
+      const ks=Object.keys(store).sort();
+      while(ks.length>30) delete store[ks.shift()];
+      localStorage.setItem("ksx_macro_daily",JSON.stringify(store));
+      renderDaily(store);
+    }catch(e){}
+  }
+  /* 近10日评分条形图：绿=偏多 红=偏空 高度=|分值| */
+  function renderDaily(store){
+    const keys=Object.keys(store).sort().slice(-10);
+    if(keys.length<2) return;
+    const wrap=$("dailyWrap"); if(!wrap) return;
+    wrap.style.display="";
+    const mx=Math.max(3,...keys.map(k=>Math.abs(store[k].sc)||0));
+    $("dailyBars").innerHTML=keys.map(k=>{
+      const s=store[k].sc||0, h=Math.max(5,Math.round(Math.abs(s)/mx*22));
+      const col=s>=3?"#2ecc71":s<=-3?"#e74c3c":s>=1?"#7ec97e":s<=-1?"#e08a8a":"#8b949e";
+      return `<div style="flex:1;position:relative;height:100%;" title="${k} ${store[k].dir} ${s>0?"+":""}${s}分${store[k].fng!=null?" · 恐慌"+store[k].fng:""}${store[k].t?" · "+store[k].t:""}"><div style="position:absolute;bottom:0;left:0;right:0;height:${h}px;background:${col};border-radius:2px 2px 0 0;opacity:.85;"></div></div>`;
+    }).join("");
+    $("dailyLbls").innerHTML=keys.map(k=>`<div style="flex:1;text-align:center;">${k.slice(5).replace("-","/")}</div>`).join("");
   }
 
   /* ============ 入口 ============ */
@@ -361,7 +390,7 @@
     setTimeout(()=>{ score(); $("st").textContent="完成 "+new Date().toTimeString().slice(0,5); $("st").className="status ok"; },4200);
   }
   $("scan").onclick=runAll;
-  loadMacro().then(()=>{ loadFNG(); loadGate(); loadTencent(); setTimeout(score,4200); });
+  loadMacro().then(()=>{ try{ renderDaily(JSON.parse(localStorage.getItem("ksx_macro_daily")||"{}")); }catch(e){} loadFNG(); loadGate(); loadTencent(); setTimeout(score,4200); });
   </script>
 </body>
 </html>
